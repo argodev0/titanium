@@ -119,7 +119,7 @@ func main() {
 	go func() {
 		addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 		l.Info("starting server", "address", addr)
-		if err := app.Listen(addr); err != nil && err != fiber.ErrShutdown {
+		if err := app.Listen(addr); err != nil {
 			l.Error("server error", "error", err)
 		}
 	}()

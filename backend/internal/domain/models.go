@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/datatypes"
 )
 
 // JSONMap represents a JSON object stored in the database
@@ -41,20 +42,20 @@ type Account struct {
 
 // Strategy represents a trading strategy definition
 type Strategy struct {
-	ID             uuid.UUID          `gorm:"type:uuid;primaryKey" json:"id"`
-	UserID         uuid.UUID          `gorm:"type:uuid;not null;index" json:"user_id"`
-	Name           string             `gorm:"not null" json:"name"`
-	Description    string             `json:"description"`
-	LogicPrompt    string             `gorm:"type:text" json:"logic_prompt"`
-	Symbol         string             `gorm:"not null" json:"symbol"`
-	Timeframe      string             `json:"timeframe"`
-	Parameters     datatypes.JSONType `gorm:"type:jsonb" json:"parameters"`
-	BacktestResult datatypes.JSONType `gorm:"type:jsonb" json:"backtest_result,omitempty"`
-	Status         string             `gorm:"default:'draft'" json:"status"`
-	CreatedAt      time.Time          `gorm:"autoCreateTime" json:"created_at"`
-	UpdatedAt      time.Time          `gorm:"autoUpdateTime" json:"updated_at"`
-	User           *User              `gorm:"foreignKey:UserID" json:"-"`
-	Bots           []Bot              `gorm:"foreignKey:StrategyID" json:"bots,omitempty"`
+	ID             uuid.UUID                   `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID         uuid.UUID                   `gorm:"type:uuid;not null;index" json:"user_id"`
+	Name           string                      `gorm:"not null" json:"name"`
+	Description    string                      `json:"description"`
+	LogicPrompt    string                      `gorm:"type:text" json:"logic_prompt"`
+	Symbol         string                      `gorm:"not null" json:"symbol"`
+	Timeframe      string                      `json:"timeframe"`
+	Parameters     datatypes.JSONType[JSONMap] `gorm:"type:jsonb" json:"parameters"`
+	BacktestResult datatypes.JSONType[JSONMap] `gorm:"type:jsonb" json:"backtest_result,omitempty"`
+	Status         string                      `gorm:"default:'draft'" json:"status"`
+	CreatedAt      time.Time                   `gorm:"autoCreateTime" json:"created_at"`
+	UpdatedAt      time.Time                   `gorm:"autoUpdateTime" json:"updated_at"`
+	User           *User                       `gorm:"foreignKey:UserID" json:"-"`
+	Bots           []Bot                       `gorm:"foreignKey:StrategyID" json:"bots,omitempty"`
 }
 
 // Bot represents a deployed trading bot instance
@@ -122,15 +123,15 @@ type MarketData struct {
 
 // PortfolioSnapshot represents a user's portfolio at a point in time
 type PortfolioSnapshot struct {
-	ID               uuid.UUID          `gorm:"type:uuid;primaryKey" json:"id"`
-	UserID           uuid.UUID          `gorm:"type:uuid;not null;index" json:"user_id"`
-	TotalBalance     float64            `json:"total_balance"`
-	AvailableBalance float64            `json:"available_balance"`
-	TotalPnL         float64            `json:"total_pnl"`
-	ROI              float64            `json:"roi"`
-	Allocation       datatypes.JSONType `gorm:"type:jsonb" json:"allocation"`
-	CreatedAt        time.Time          `gorm:"autoCreateTime" json:"created_at"`
-	User             *User              `gorm:"foreignKey:UserID" json:"-"`
+	ID               uuid.UUID                   `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID           uuid.UUID                   `gorm:"type:uuid;not null;index" json:"user_id"`
+	TotalBalance     float64                     `json:"total_balance"`
+	AvailableBalance float64                     `json:"available_balance"`
+	TotalPnL         float64                     `json:"total_pnl"`
+	ROI              float64                     `json:"roi"`
+	Allocation       datatypes.JSONType[JSONMap] `gorm:"type:jsonb" json:"allocation"`
+	CreatedAt        time.Time                   `gorm:"autoCreateTime" json:"created_at"`
+	User             *User                       `gorm:"foreignKey:UserID" json:"-"`
 }
 
 // Ticker represents ticker price data

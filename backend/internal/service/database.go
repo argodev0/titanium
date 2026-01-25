@@ -62,7 +62,7 @@ func (db *Database) Migrate() error {
 
 // Close closes the database connection
 func (db *Database) Close() error {
-	sqlDB, err := db.DB()
+	sqlDB, err := db.DB.DB()
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (db *Database) Close() error {
 
 // Health checks the database connection
 func (db *Database) Health() error {
-	sqlDB, err := db.DB()
+	sqlDB, err := db.DB.DB()
 	if err != nil {
 		return err
 	}

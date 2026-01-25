@@ -14,7 +14,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./migrations:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U titanium -d titanium_db"]
       interval: 10s
@@ -103,10 +102,10 @@ services:
       test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
       interval: 30s
       timeout: 10s
-      retries: 315s
+      retries: 5
+      start_period: 10s
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-      start_period: 5s
 
   # Prometheus for metrics collection
   prometheus:
@@ -118,7 +117,9 @@ services:
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
     ports:
-      - "9091:9090":ro
+      - "9091:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     depends_on:
       - titanium
@@ -127,14 +128,14 @@ services:
     restart: unless-stopped
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-      - titanium-network
-    restart: unless-stopped
 
   # Grafana for visualization
   grafana:
     image: grafana/grafana:latest
     container_name: titanium-grafana
-    envirSECURITY_ADMIN_USER: admin
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin_password_2026
       GF_INSTALL_PLUGINS: grafana-piechart-panel
       GF_SERVER_ROOT_URL: http://localhost:3001
     ports:
@@ -148,8 +149,6 @@ services:
     restart: unless-stopped
     labels:
       com.centurylinklabs.watchtower.enable: "true"
-      - titanium-network
-    restart: unless-stopped
 
   # Jaeger for distributed tracing
   jaeger:
@@ -164,8 +163,8 @@ services:
       - "14268:14268"
       - "14250:14250"
       - "9411:9411"
-    environment:
-      COLLECTOR_ZIPKIN_HOST
+    networks:
+      - titanium-network
     labels:
       com.centurylinklabs.watchtower.enable: "true"
 
@@ -181,10 +180,7 @@ services:
       WATCHTOWER_POLL_INTERVAL: 86400
     restart: unless-stopped
     networks:
-      - titanium-network_PORT: 9411
-    networks:
       - titanium-network
-    restart: unless-stopped
 
 volumes:
   postgres_data:

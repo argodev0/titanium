@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/viper"
@@ -53,6 +54,7 @@ type MarketConfig struct {
 
 type EngineConfig struct {
 	MaxWorkers       int
+	EventBufferSize  int
 	OrderBufferSize  int
 	MarketDataBuffer int
 	StrategyBuffer   int
@@ -81,6 +83,7 @@ func Load() (*Config, error) {
 	}
 
 	// Override with environment variables
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	viper.AutomaticEnv()
 	viper.SetEnvPrefix("TITANIUM")
 
@@ -118,6 +121,7 @@ func Load() (*Config, error) {
 		},
 		Engine: EngineConfig{
 			MaxWorkers:       viper.GetInt("engine.max_workers"),
+			EventBufferSize:  viper.GetInt("engine.event_buffer_size"),
 			OrderBufferSize:  viper.GetInt("engine.order_buffer_size"),
 			MarketDataBuffer: viper.GetInt("engine.market_data_buffer"),
 			StrategyBuffer:   viper.GetInt("engine.strategy_buffer"),

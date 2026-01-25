@@ -62,7 +62,7 @@ func (ds *DatabaseService) Migrate() error {
 
 // Close closes the database connection
 func (ds *DatabaseService) Close() error {
-	sqlDB, err := ds.DB()
+	sqlDB, err := ds.DB.DB()
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (ds *DatabaseService) Close() error {
 
 // Health checks the database connection
 func (ds *DatabaseService) Health() error {
-	sqlDB, err := ds.DB()
+	sqlDB, err := ds.DB.DB()
 	if err != nil {
 		return err
 	}

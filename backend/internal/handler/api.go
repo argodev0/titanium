@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/gofiber/fiber/v3"
@@ -83,10 +84,9 @@ func (h *APIHandler) CreateStrategy(c fiber.Ctx) error {
 		LogicPrompt: req.LogicPrompt,
 		Symbol:      req.Symbol,
 		Timeframe:   req.Timeframe,
-		Parameters:  datatypes.JSON(mustMarshalJSON(req.Parameters)),
+		Parameters:  datatypes.NewJSONType(domain.JSONMap(req.Parameters)),
 		Status:      "draft",
 	}
-
 	if err := h.db.Create(strategy).Error; err != nil {
 		logger.Error("failed to create strategy", "error", err)
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "failed to create strategy"})
@@ -304,7 +304,7 @@ func (h *APIHandler) RunBacktest(c fiber.Ctx) error {
 
 // GetMarketTickers retrieves current market ticker data
 func (h *APIHandler) GetMarketTickers(c fiber.Ctx) error {
-	symbols := c.Query("symbols", "BTC/USDT,ETH/USDT,SOL/USDT")
+	_ = c.Query("symbols", "BTC/USDT,ETH/USDT,SOL/USDT")
 
 	// Placeholder: In production, fetch from cache or database
 	tickers := []fiber.Map{
@@ -318,6 +318,6 @@ func (h *APIHandler) GetMarketTickers(c fiber.Ctx) error {
 
 // Helper function to marshal JSON
 func mustMarshalJSON(v interface{}) []byte {
-	data, _ := gorm.Stmt{}.Scan(v)
+	data, _ := json.Marshal(v)
 	return data
 }
