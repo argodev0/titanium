@@ -1,0 +1,51 @@
+server:
+  host: 0.0.0.0
+  port: 3000
+  read_timeout: 15s
+  write_timeout: 15s
+  env: development
+
+database:
+  host: localhost
+  port: 5432
+  user: titanium
+  password: titanium_secure_pass_2026
+  dbname: titanium_db
+  sslmode: disable
+  max_conns: 25
+  min_conns: 5
+
+redis:
+  host: localhost
+  port: 6379
+  password: titanium_redis_pass_2026
+  db: 0
+  pool_size: 10
+
+market:
+  websocket_url: wss://stream.binance.com:9443/ws
+  rest_url: https://api.binance.com
+  exchanges:
+    - Binance
+    - Hyperliquid
+  symbols:
+    - BTCUSDT
+    - ETHUSDT
+    - SOLUSDT
+    - NEARUSDT
+    - AVAXUSDT
+    - LINKUSDT
+  reconnect_delay: 5s
+
+engine:
+  max_workers: 16
+  order_buffer_size: 1000
+  market_data_buffer: 5000
+  strategy_buffer: 500
+  backtest_timeout: 5m
+
+telemetry:
+  jaeger_enabled: true
+  jaeger_endpoint: http://localhost:14268/api/traces
+  log_level: info
+  prometheus_port: 9090

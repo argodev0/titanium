@@ -1,0 +1,201 @@
+version: '3.9'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: titanium-postgres
+    environment:
+      POSTGRES_USER: titanium
+      POSTGRES_PASSWORD: titanium_secure_pass_2026
+      POSTGRES_DB: titanium_db
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U titanium -d titanium_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - titanium-network
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: titanium-redis
+    command: redis-server --appendonly yes --requirepass titanium_redis_pass_2026
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "titanium_redis_pass_2026", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - titanium-network
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # Titanium Trading Engine
+  titanium:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: titanium:latest
+    container_name: titanium-engine
+    environment:
+      TITANIUM_ENV: production
+      TITANIUM_SERVER_HOST: 0.0.0.0
+      TITANIUM_SERVER_PORT: 3000
+      TITANIUM_DATABASE_HOST: postgres
+      TITANIUM_DATABASE_PORT: 5432
+      TITANIUM_DATABASE_USER: titanium
+      TITANIUM_DATABASE_PASSWORD: titanium_secure_pass_2026
+      TITANIUM_DATABASE_DBNAME: titanium_db
+      TITANIUM_DATABASE_SSLMODE: disable
+      TITANIUM_DATABASE_MAX_CONNS: 25
+      TITANIUM_DATABASE_MIN_CONNS: 5
+      TITANIUM_REDIS_HOST: redis
+      TITANIUM_REDIS_PORT: 6379
+      TITANIUM_REDIS_PASSWORD: titanium_redis_pass_2026
+      TITANIUM_REDIS_DB: 0
+      TITANIUM_REDIS_POOL_SIZE: 10
+      TITANIUM_MARKET_WEBSOCKET_URL: wss://stream.binance.com:9443/ws
+      TITANIUM_MARKET_REST_URL: https://api.binance.com
+      TITANIUM_MARKET_EXCHANGES: Binance,Hyperliquid
+      TITANIUM_MARKET_SYMBOLS: BTCUSDT,ETHUSDT,SOLUSDT,NEARUSDT,AVAXUSDT,LINKUSDT
+      TITANIUM_MARKET_RECONNECT_DELAY: 5s
+      TITANIUM_ENGINE_MAX_WORKERS: 16
+      TITANIUM_ENGINE_ORDER_BUFFER_SIZE: 1000
+      TITANIUM_ENGINE_MARKET_DATA_BUFFER: 5000
+      TITANIUM_ENGINE_STRATEGY_BUFFER: 500
+      TITANIUM_ENGINE_BACKTEST_TIMEOUT: 5m
+      TITANIUM_TELEMETRY_LOG_LEVEL: info
+      TITANIUM_TELEMETRY_JAEGER_ENABLED: "true"
+      TITANIUM_TELEMETRY_JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      TITANIUM_TELEMETRY_PROMETHEUS_PORT: 9090
+    ports:
+      - "3000:3000"
+      - "9090:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - titanium-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 315s
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      start_period: 5s
+
+  # Prometheus for metrics collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: titanium-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    ports:
+      - "9091:9090":ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - titanium
+    networks:
+      - titanium-network
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      - titanium-network
+    restart: unless-stopped
+
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: titanium-grafana
+    envirSECURITY_ADMIN_USER: admin
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+      GF_SERVER_ROOT_URL: http://localhost:3001
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - titanium-network
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      - titanium-network
+    restart: unless-stopped
+
+  # Jaeger for distributed tracing
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: titanium-jaeger
+    ports:
+      - "5775:5775/udp"
+      - "6831:6831/udp"
+      - "6832:6832/udp"
+      - "5778:5778"
+      - "16686:16686"
+      - "14268:14268"
+      - "14250:14250"
+      - "9411:9411"
+    environment:
+      COLLECTOR_ZIPKIN_HOST
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # Watchtower for automatic container updates
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: titanium-watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 86400 --cleanup --label-enable --log-level info titanium-engine
+    environment:
+      WATCHTOWER_TIMEOUT: 60s
+      WATCHTOWER_POLL_INTERVAL: 86400
+    restart: unless-stopped
+    networks:
+      - titanium-network_PORT: 9411
+    networks:
+      - titanium-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+networks:
+  titanium-network:
+    driver: bridge
