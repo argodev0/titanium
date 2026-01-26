@@ -11,9 +11,12 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/joho/godotenv"
+	"github.com/titanium-trading/backend/internal/auth"
 	"github.com/titanium-trading/backend/internal/config"
 	"github.com/titanium-trading/backend/internal/engine"
 	"github.com/titanium-trading/backend/internal/handler"
+	"github.com/titanium-trading/backend/internal/middleware"
 	"github.com/titanium-trading/backend/internal/repository"
 	"github.com/titanium-trading/backend/internal/service"
 	"github.com/titanium-trading/backend/internal/websocket"
@@ -28,6 +31,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer l.Sync()
+
+	// Load environment variables (.env in backend or repo root) so API keys are available
+	_ = godotenv.Load()
+	_ = godotenv.Load("../.env")
 
 	// Load configuration
 	cfg, err := config.Load()
@@ -143,11 +150,22 @@ func main() {
 
 // setupRoutes configures all API routes
 func setupRoutes(app *fiber.App, h *handler.APIHandler) {
+	// Initialize JWT service for authentication
+	jwtService := auth.NewJWTService()
+
 	api := app.Group("/api")
 	v1 := api.Group("/v1")
 
-	// Health check
+	// Public endpoints (no auth required)
+	v1.Post("/auth/login", h.Login)
+	v1.Post("/auth/refresh", h.RefreshToken)
 	v1.Get("/health", h.HealthCheck)
+	v1.Get("/status/exchanges", h.GetExchangeStatus)
+
+	// Protected API - apply auth middleware to all other routes
+	v1.Use(middleware.AuthMiddleware(jwtService))
+
+	v1.Get("/debug", h.DebugStatus)
 
 	// Strategy endpoints
 	strategies := v1.Group("/strategies")
@@ -165,10 +183,15 @@ func setupRoutes(app *fiber.App, h *handler.APIHandler) {
 	// Portfolio endpoints
 	portfolio := v1.Group("/portfolio")
 	portfolio.Get("/", h.GetPortfolio)
+	portfolio.Get("/live", h.GetLivePortfolio)
 
 	// Market endpoints
 	market := v1.Group("/market")
 	market.Get("/tickers", h.GetMarketTickers)
+
+	// Debug/Status endpoints
+	status := v1.Group("/status")
+	status.Get("/exchanges", h.GetExchangeStatus)
 
 	l.Info("routes configured")
 }

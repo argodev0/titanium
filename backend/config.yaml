@@ -23,8 +23,8 @@ redis:
   pool_size: 10
 
 market:
-  websocket_url: wss://stream.binance.com:9443/ws
-  rest_url: https://api.binance.com
+  websocket_url: wss://fstream.binance.com
+  rest_url: https://fapi.binance.com
   exchanges:
     - Binance
     - Hyperliquid

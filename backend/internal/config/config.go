@@ -115,8 +115,8 @@ func Load() (*Config, error) {
 		Market: MarketConfig{
 			WebSocketURL:   viper.GetString("market.websocket_url"),
 			RestURL:        viper.GetString("market.rest_url"),
-			Exchanges:      viper.GetStringSlice("market.exchanges"),
-			Symbols:        viper.GetStringSlice("market.symbols"),
+			Exchanges:      splitStringSlice(viper.GetString("market.exchanges")),
+			Symbols:        splitStringSlice(viper.GetString("market.symbols")),
 			ReconnectDelay: viper.GetDuration("market.reconnect_delay"),
 		},
 		Engine: EngineConfig{
@@ -186,6 +186,23 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// splitStringSlice splits a comma-separated string into a slice
+// This handles both array values from config files and comma-separated env vars
+func splitStringSlice(s string) []string {
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	result := make([]string, 0, len(parts))
+	for _, p := range parts {
+		trimmed := strings.TrimSpace(p)
+		if trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	return result
 }
 
 // DSN returns the database connection string

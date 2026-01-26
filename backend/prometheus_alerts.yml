@@ -1,0 +1,185 @@
+groups:
+  - name: titanium_trading_alerts
+    interval: 30s
+    rules:
+      # Application Health Alerts
+      - alert: ServiceDown
+        expr: up{job="titanium-engine"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Titanium Trading Engine is down"
+          description: "The Titanium Trading Engine has been unreachable for more than 1 minute."
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            rate(http_requests_total{job="titanium-engine",status=~"5.."}[5m]) 
+            / 
+            rate(http_requests_total{job="titanium-engine"}[5m])
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is above 5% for Titanium Trading Engine (current: {{ $value | humanizePercentage }})"
+
+      - alert: HighLatency
+        expr: |
+          histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="titanium-engine"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API latency detected"
+          description: "95th percentile latency is above 1 second (current: {{ $value | humanizeDuration }})"
+
+      # Exchange Connectivity Alerts
+      - alert: BinanceAPIDown
+        expr: |
+          rate(titanium_exchange_check_failures_total{exchange="binance"}[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Binance API connectivity issues"
+          description: "Binance API has had failures in the last 5 minutes"
+
+      - alert: GeminiAPIDown
+        expr: |
+          rate(titanium_exchange_check_failures_total{exchange="gemini"}[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gemini API connectivity issues"
+          description: "Gemini API has had failures in the last 5 minutes"
+
+      - alert: HyperliquidAPIDown
+        expr: |
+          rate(titanium_exchange_check_failures_total{exchange="hyperliquid"}[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hyperliquid API connectivity issues"
+          description: "Hyperliquid API has had failures in the last 5 minutes"
+
+      - alert: AllExchangesDown
+        expr: |
+          (
+            rate(titanium_exchange_check_failures_total{exchange="binance"}[5m]) > 0 AND
+            rate(titanium_exchange_check_failures_total{exchange="gemini"}[5m]) > 0 AND
+            rate(titanium_exchange_check_failures_total{exchange="hyperliquid"}[5m]) > 0
+          )
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "All exchanges are unreachable"
+          description: "All configured exchanges (Binance, Gemini, Hyperliquid) are experiencing connectivity issues"
+
+      # Database Alerts
+      - alert: DatabaseDown
+        expr: up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL database is down"
+          description: "The PostgreSQL database has been unreachable for more than 1 minute."
+
+      - alert: DatabaseConnections
+        expr: |
+          pg_stat_activity_count{job="postgres"} / 100 > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High database connection usage"
+          description: "Database connection pool usage is above 80% (current: {{ $value | humanizePercentage }})"
+
+      - alert: DatabaseSlowQueries
+        expr: |
+          rate(pg_stat_statements_mean_time{job="postgres"}[5m]) > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow database queries detected"
+          description: "Average query execution time is above 1 second (current: {{ $value | humanizeDuration }})"
+
+      # Redis Alerts
+      - alert: RedisDown
+        expr: up{job="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis cache is down"
+          description: "The Redis cache has been unreachable for more than 1 minute."
+
+      - alert: RedisMemoryUsage
+        expr: |
+          redis_memory_used_bytes{job="redis"} / redis_memory_max_bytes{job="redis"} > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Redis memory usage"
+          description: "Redis memory usage is above 90% (current: {{ $value | humanizePercentage }})"
+
+      # Certificate Expiry Alerts
+      - alert: CertificateExpiringWarning
+        expr: |
+          (tls_cert_not_after - time()) / 86400 < 30
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS certificate expiring soon"
+          description: "TLS certificate will expire in less than 30 days (expires: {{ $value | humanizeDuration }})"
+
+      - alert: CertificateExpiringSoon
+        expr: |
+          (tls_cert_not_after - time()) / 86400 < 7
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TLS certificate expiring in less than 7 days"
+          description: "TLS certificate will expire in less than 7 days (expires: {{ $value | humanizeDuration }})"
+
+      # Resource Alerts
+      - alert: HighCPUUsage
+        expr: |
+          rate(process_cpu_seconds_total{job="titanium-engine"}[5m]) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage detected"
+          description: "Titanium Trading Engine CPU usage is above 80% (current: {{ $value | humanizePercentage }})"
+
+      - alert: HighMemoryUsage
+        expr: |
+          process_resident_memory_bytes{job="titanium-engine"} / 1073741824 > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage detected"
+          description: "Titanium Trading Engine memory usage is above 800MB (current: {{ $value | humanize }}MB)"
+
+      # Uptime Alerts
+      - alert: ServerRestartDetected
+        expr: |
+          increase(process_start_time_seconds{job="titanium-engine"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "Server restart detected"
+          description: "Titanium Trading Engine has restarted (uptime: {{ $value | humanizeDuration }})"

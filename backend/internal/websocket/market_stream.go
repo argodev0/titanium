@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,49 +47,96 @@ func (mds *MarketDataStream) Connect(ctx context.Context) error {
 	mds.mu.Lock()
 	defer mds.mu.Unlock()
 
-	conn, _, err := websocket.Dial(ctx, mds.url, nil)
+	// Build combined streams URL for Binance Futures
+	// Official format: wss://fstream.binance.com/stream?streams=btcusdt@ticker/ethusdt@ticker
+	// Reference: https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams
+	streams := make([]string, len(mds.symbols))
+	for i, symbol := range mds.symbols {
+		streams[i] = strings.ToLower(symbol) + "@ticker"
+	}
+
+	// Handle both wss://fstream.binance.com and wss://fstream.binance.com/ws formats
+	baseURL := strings.TrimSuffix(mds.url, "/ws")
+	baseURL = strings.TrimSuffix(baseURL, "/")
+	combinedURL := baseURL + "/stream?streams=" + strings.Join(streams, "/")
+
+	logger.Debug("[WS_DEBUG] attempting connection",
+		"original_url", mds.url,
+		"combined_url", combinedURL,
+		"symbols", mds.symbols,
+	)
+
+	conn, resp, err := websocket.Dial(ctx, combinedURL, nil)
 	if err != nil {
+		logger.Error("[WS_DEBUG] connection failed",
+			"error", err,
+			"url", combinedURL,
+		)
 		return fmt.Errorf("failed to connect to WebSocket: %w", err)
 	}
 
+	logger.Debug("[WS_DEBUG] connection established",
+		"status_code", resp.StatusCode,
+		"url", combinedURL,
+	)
+
 	mds.conn = conn
 	mds.isConnected = true
-	logger.Info("connected to market data stream", "url", mds.url)
-
-	// Subscribe to symbols
-	for _, symbol := range mds.symbols {
-		if err := mds.subscribeToSymbol(ctx, symbol); err != nil {
-			logger.Error("failed to subscribe to symbol", "symbol", symbol, "error", err)
-		}
-	}
+	logger.Info("connected to market data stream",
+		"url", combinedURL,
+		"symbols_count", len(mds.symbols),
+	)
 
 	return nil
 }
 
-// subscribeToSymbol sends a subscription message for a symbol
+// subscribeToSymbol sends a subscription message for a symbol (kept for dynamic subscriptions)
 func (mds *MarketDataStream) subscribeToSymbol(ctx context.Context, symbol string) error {
+	stream := strings.ToLower(symbol) + "@ticker"
 	subscription := map[string]interface{}{
 		"method": "SUBSCRIBE",
-		"params": []string{fmt.Sprintf("%s@ticker", symbol)},
-		"id":     1,
+		"params": []string{stream},
+		"id":     time.Now().UnixNano(),
 	}
 
 	data, err := json.Marshal(subscription)
 	if err != nil {
+		logger.Error("[WS_DEBUG] failed to marshal subscription",
+			"symbol", symbol,
+			"error", err,
+		)
 		return fmt.Errorf("failed to marshal subscription: %w", err)
 	}
 
+	logger.Debug("[WS_DEBUG] sending subscription",
+		"symbol", symbol,
+		"stream", stream,
+		"payload", string(data),
+	)
+
 	if err := mds.conn.Write(ctx, websocket.MessageText, data); err != nil {
+		logger.Error("[WS_DEBUG] failed to send subscription",
+			"symbol", symbol,
+			"error", err,
+		)
 		return fmt.Errorf("failed to send subscription: %w", err)
 	}
 
-	logger.Debug("subscribed to symbol", "symbol", symbol)
+	logger.Debug("[WS_DEBUG] subscribed to symbol", "symbol", symbol, "stream", stream)
 	return nil
 }
 
 // Listen starts listening for market data updates
 func (mds *MarketDataStream) Listen(ctx context.Context) error {
+	messageCount := 0
+	errorCount := 0
+	lastLogTime := time.Now()
+
 	defer func() {
+		logger.Info("[WS_DEBUG] stream listener shutting down",
+			"total_messages", messageCount,
+			"total_errors", errorCount,
+		)
 		mds.mu.Lock()
 		if mds.conn != nil {
 			mds.conn.Close(websocket.StatusNormalClosure, "")
@@ -100,10 +148,10 @@ func (mds *MarketDataStream) Listen(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			logger.Info("market data stream context done")
+			logger.Info("[WS_DEBUG] market data stream context done", "reason", ctx.Err())
 			return ctx.Err()
 		case <-mds.done:
-			logger.Info("market data stream stopped")
+			logger.Info("[WS_DEBUG] market data stream stopped via done channel")
 			return nil
 		default:
 		}
@@ -111,8 +159,14 @@ func (mds *MarketDataStream) Listen(ctx context.Context) error {
 		mds.mu.Lock()
 		if mds.conn == nil {
 			mds.mu.Unlock()
+			logger.Debug("[WS_DEBUG] connection is nil, attempting reconnect")
 			if err := mds.Connect(ctx); err != nil {
-				logger.Error("failed to reconnect", "error", err)
+				errorCount++
+				logger.Error("[WS_DEBUG] failed to reconnect",
+					"error", err,
+					"error_count", errorCount,
+					"retry_delay", mds.reconnectDelay,
+				)
 				select {
 				case <-time.After(mds.reconnectDelay):
 					continue
@@ -127,9 +181,16 @@ func (mds *MarketDataStream) Listen(ctx context.Context) error {
 		// Read message
 		msgType, data, err := mds.conn.Read(ctx)
 		if err != nil {
-			logger.Error("failed to read from WebSocket", "error", err)
+			errorCount++
+			logger.Error("[WS_DEBUG] failed to read from WebSocket",
+				"error", err,
+				"error_count", errorCount,
+				"messages_before_error", messageCount,
+			)
 			mds.mu.Lock()
-			mds.conn.Close(websocket.StatusInternalError, "")
+			if mds.conn != nil {
+				mds.conn.Close(websocket.StatusInternalError, "")
+			}
 			mds.conn = nil
 			mds.isConnected = false
 			mds.mu.Unlock()
@@ -143,19 +204,68 @@ func (mds *MarketDataStream) Listen(ctx context.Context) error {
 		}
 
 		if msgType == websocket.MessageText {
+			messageCount++
+			// Log stats every 30 seconds
+			if time.Since(lastLogTime) > 30*time.Second {
+				logger.Info("[WS_DEBUG] stream stats",
+					"messages_received", messageCount,
+					"errors", errorCount,
+					"connected", mds.isConnected,
+				)
+				lastLogTime = time.Now()
+			}
 			if err := mds.processMessage(ctx, data); err != nil {
-				logger.Error("failed to process market data", "error", err)
+				logger.Error("[WS_DEBUG] failed to process market data",
+					"error", err,
+					"data_len", len(data),
+				)
 			}
 		}
 	}
 }
 
+// CombinedStreamMessage represents a message from Binance combined streams
+type CombinedStreamMessage struct {
+	Stream string          `json:"stream"`
+	Data   json.RawMessage `json:"data"`
+}
+
 // processMessage processes an incoming market data message
 func (mds *MarketDataStream) processMessage(ctx context.Context, data []byte) error {
+	// First, try to parse as combined stream format
+	var combined CombinedStreamMessage
+	if err := json.Unmarshal(data, &combined); err == nil && combined.Stream != "" {
+		// Combined stream format - extract the actual data
+		logger.Debug("[WS_DEBUG] processing combined stream message",
+			"stream", combined.Stream,
+			"data_len", len(combined.Data),
+		)
+		data = combined.Data
+	}
+
 	var ticker TickerData
 	if err := json.Unmarshal(data, &ticker); err != nil {
+		logger.Debug("[WS_DEBUG] failed to unmarshal ticker",
+			"data", string(data),
+			"error", err,
+		)
 		return fmt.Errorf("failed to unmarshal ticker data: %w", err)
 	}
+
+	// Skip non-ticker messages (like subscription confirmations)
+	if ticker.EventType == "" || ticker.Symbol == "" {
+		logger.Debug("[WS_DEBUG] skipping non-ticker message",
+			"event_type", ticker.EventType,
+			"symbol", ticker.Symbol,
+		)
+		return nil
+	}
+
+	logger.Debug("[WS_DEBUG] received ticker",
+		"symbol", ticker.Symbol,
+		"price", ticker.LastPrice,
+		"volume", ticker.TotalTradedVolume,
+	)
 
 	tick := &engine.MarketDataTick{
 		ID:        uuid.New().String(),
@@ -178,7 +288,7 @@ func (mds *MarketDataStream) processMessage(ctx context.Context, data []byte) er
 	}
 
 	if err := mds.eventBus.Publish(ctx, event); err != nil {
-		logger.Error("failed to publish market data event", "error", err)
+		logger.Error("[WS_DEBUG] failed to publish market data event", "error", err)
 	}
 
 	return nil

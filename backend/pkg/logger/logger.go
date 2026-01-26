@@ -32,10 +32,17 @@ func Initialize(logLevel string) error {
 
 	config.Encoding = "json"
 	config.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+	config.EncoderConfig.EncodeDuration = zapcore.StringDurationEncoder
+	config.EncoderConfig.EncodeCaller = zapcore.ShortCallerEncoder
 	config.DisableCaller = false
-	config.DisableStacktrace = false
+	// Only show stacktrace for error level and above
+	config.DisableStacktrace = true
+	config.OutputPaths = []string{"stdout"}
+	config.ErrorOutputPaths = []string{"stderr"}
 
-	logger, err := config.Build()
+	logger, err := config.Build(
+		zap.AddStacktrace(zapcore.ErrorLevel),
+	)
 	if err != nil {
 		return err
 	}

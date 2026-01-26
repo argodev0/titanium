@@ -1,14 +1,20 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/titanium-trading/backend/internal/auth"
 	"github.com/titanium-trading/backend/internal/domain"
 	"github.com/titanium-trading/backend/internal/engine"
 	"github.com/titanium-trading/backend/internal/repository"
+	"github.com/titanium-trading/backend/internal/service"
 	"github.com/titanium-trading/backend/pkg/cache"
 	"github.com/titanium-trading/backend/pkg/logger"
 	"gorm.io/datatypes"
@@ -24,6 +30,7 @@ type APIHandler struct {
 	strategyRepo   repository.Repository[any]
 	botRepo        repository.Repository[any]
 	orderRepo      repository.Repository[any]
+	marketRestURL  string
 }
 
 // NewAPIHandler creates a new API handler
@@ -43,6 +50,7 @@ func NewAPIHandler(
 		strategyRepo:   rf.GetStrategyRepository(),
 		botRepo:        rf.GetBotRepository(),
 		orderRepo:      rf.GetOrderRepository(),
+		marketRestURL:  getMarketRestURL(),
 	}
 }
 
@@ -51,6 +59,59 @@ func (h *APIHandler) HealthCheck(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"status":  "ok",
 		"message": "Titanium Trading Engine v1.0.7",
+	})
+}
+
+// DebugStatus returns detailed debug information
+func (h *APIHandler) DebugStatus(c fiber.Ctx) error {
+	// Get database stats
+	sqlDB, dbErr := h.db.DB()
+	var dbStats interface{}
+	if dbErr == nil {
+		stats := sqlDB.Stats()
+		dbStats = fiber.Map{
+			"open_connections": stats.OpenConnections,
+			"in_use":           stats.InUse,
+			"idle":             stats.Idle,
+			"max_open":         stats.MaxOpenConnections,
+			"wait_count":       stats.WaitCount,
+			"wait_duration":    stats.WaitDuration.String(),
+		}
+	} else {
+		dbStats = fiber.Map{"error": dbErr.Error()}
+	}
+
+	// Get cache status
+	cacheStatus := "unknown"
+	if h.cache != nil {
+		cacheStatus = "connected"
+	}
+
+	// Get event bus stats
+	eventBusStats := fiber.Map{}
+	if h.eventBus != nil {
+		eventBusStats = fiber.Map{
+			"status": "running",
+		}
+	}
+
+	// Get strategy engine stats
+	strategyStats := fiber.Map{}
+	if h.strategyEngine != nil {
+		strategyStats = fiber.Map{
+			"status": "running",
+		}
+	}
+
+	return c.JSON(fiber.Map{
+		"status":          "ok",
+		"version":         "1.0.7",
+		"debug":           true,
+		"timestamp":       time.Now().UTC().Format(time.RFC3339),
+		"database":        dbStats,
+		"cache":           cacheStatus,
+		"event_bus":       eventBusStats,
+		"strategy_engine": strategyStats,
 	})
 }
 
@@ -270,6 +331,20 @@ func (h *APIHandler) GetPortfolio(c fiber.Ctx) error {
 	})
 }
 
+// GetLivePortfolio retrieves balances directly from configured exchanges.
+func (h *APIHandler) GetLivePortfolio(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+
+	portfolio, err := service.FetchLivePortfolio(ctx)
+	if err != nil {
+		logger.Error("failed to fetch live portfolio", "error", err)
+		return c.Status(http.StatusBadGateway).JSON(fiber.Map{"error": "failed to fetch live balances", "details": err.Error()})
+	}
+
+	return c.JSON(portfolio)
+}
+
 // RunBacktest runs a backtest for a strategy
 func (h *APIHandler) RunBacktest(c fiber.Ctx) error {
 	var req struct {
@@ -304,13 +379,29 @@ func (h *APIHandler) RunBacktest(c fiber.Ctx) error {
 
 // GetMarketTickers retrieves current market ticker data
 func (h *APIHandler) GetMarketTickers(c fiber.Ctx) error {
-	_ = c.Query("symbols", "BTC/USDT,ETH/USDT,SOL/USDT")
+	symbolParam := c.Query("symbols")
+	var symbols []string
+	if symbolParam != "" {
+		parts := strings.Split(symbolParam, ",")
+		for _, p := range parts {
+			trimmed := strings.TrimSpace(p)
+			if trimmed != "" {
+				symbols = append(symbols, strings.ToUpper(strings.ReplaceAll(trimmed, "/", "")))
+			}
+		}
+	}
 
-	// Placeholder: In production, fetch from cache or database
-	tickers := []fiber.Map{
-		{"symbol": "BTC/USDT", "price": 43250.50, "change_24h": 2.5, "volume_24h": "25.5B"},
-		{"symbol": "ETH/USDT", "price": 2280.75, "change_24h": 1.8, "volume_24h": "12.3B"},
-		{"symbol": "SOL/USDT", "price": 185.42, "change_24h": 3.2, "volume_24h": "2.1B"},
+	if len(symbols) == 0 {
+		symbols = []string{"BTCUSDT", "ETHUSDT", "SOLUSDT", "AVAXUSDT", "LINKUSDT", "NEARUSDT"}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	tickers, err := service.FetchMarketTickers(ctx, h.marketRestURL, symbols)
+	if err != nil {
+		logger.Error("failed to fetch live tickers", "error", err)
+		return c.Status(http.StatusBadGateway).JSON(fiber.Map{"error": "failed to fetch market tickers", "details": err.Error()})
 	}
 
 	return c.JSON(tickers)
@@ -320,4 +411,103 @@ func (h *APIHandler) GetMarketTickers(c fiber.Ctx) error {
 func mustMarshalJSON(v interface{}) []byte {
 	data, _ := json.Marshal(v)
 	return data
+}
+
+func getMarketRestURL() string {
+	url := strings.TrimSuffix(os.Getenv("TITANIUM_MARKET_REST_URL"), "/")
+	if url == "" {
+		url = "https://api.binance.com"
+	}
+	return url
+}
+
+// GetExchangeStatus returns the status of all configured exchanges
+func (h *APIHandler) GetExchangeStatus(c fiber.Ctx) error {
+	statusService := service.NewExchangeStatusService()
+	response := statusService.CheckAll()
+	return c.JSON(response)
+}
+
+// LoginRequest represents a login request
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// LoginResponse represents a login response
+type LoginResponse struct {
+	Token     string `json:"token"`
+	UserID    string `json:"user_id"`
+	Username  string `json:"username"`
+	Email     string `json:"email"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// Login handles user authentication
+func (h *APIHandler) Login(c fiber.Ctx) error {
+	var req LoginRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "invalid request",
+		})
+	}
+
+	if req.Email == "" || req.Password == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "email and password required",
+		})
+	}
+
+	// TODO: Implement actual user validation against database
+	// For now, accept any email/password and generate token
+	// In production, verify password hash and user exists
+
+	jwtService := auth.NewJWTService()
+	token, err := jwtService.GenerateToken(
+		"user-"+strings.ReplaceAll(req.Email, "@", "-"),
+		req.Email,
+		strings.Split(req.Email, "@")[0],
+		"user",
+	)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to generate token",
+		})
+	}
+
+	return c.JSON(LoginResponse{
+		Token:     token,
+		UserID:    "user-" + strings.ReplaceAll(req.Email, "@", "-"),
+		Username:  strings.Split(req.Email, "@")[0],
+		Email:     req.Email,
+		ExpiresAt: time.Now().Add(24 * time.Hour).Format(time.RFC3339),
+	})
+}
+
+// RefreshTokenRequest represents a token refresh request
+type RefreshTokenRequest struct {
+	Token string `json:"token"`
+}
+
+// RefreshToken generates a new token from an existing valid token
+func (h *APIHandler) RefreshToken(c fiber.Ctx) error {
+	var req RefreshTokenRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "invalid request",
+		})
+	}
+
+	jwtService := auth.NewJWTService()
+	newToken, err := jwtService.RefreshToken(req.Token)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "failed to refresh token: " + err.Error(),
+		})
+	}
+
+	return c.JSON(LoginResponse{
+		Token:     newToken,
+		ExpiresAt: time.Now().Add(24 * time.Hour).Format(time.RFC3339),
+	})
 }

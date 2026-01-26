@@ -1,16 +1,105 @@
 version: '3.9'
 
-# Production Override Configuration
-# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Production Deployment Configuration
+# Usage: docker compose -f docker-compose.prod.yml up -d
 
 services:
-  titanium:
-    restart: always
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: titanium-postgres-prod
+    environment:
+      POSTGRES_USER: titanium
+      POSTGRES_PASSWORD: nrBouGJP/3ukHmef9ALrioSwl0dGmryCI4OHGie+HUY=
+      POSTGRES_DB: titanium_db
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      interval: 15s
-      timeout: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${TITANIUM_DATABASE_USER} -d ${TITANIUM_DATABASE_DBNAME}"]
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 10s
+    networks:
+      - titanium-prod-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+        labels: "service=postgres"
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: titanium-redis-prod
+    command:
+      - redis-server
+      - --appendonly yes
+      - --requirepass w520iFryT2g2r8GiCZRxHNKLLgYt8jZgeLcEj3u0LmI=
+      - --maxmemory 4gb
+      - --maxmemory-policy allkeys-lru
+      - --save 900 1
+      - --save 300 10
+      - --save 60 10000
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${TITANIUM_REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - titanium-prod-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+        labels: "service=redis"
+
+  # Titanium Trading Engine
+  titanium:
+    image: titanium:latest
+    container_name: titanium-engine-prod
+    env_file: .env.production
+    expose:
+      - "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
       start_period: 30s
+    networks:
+      - titanium-prod-network
+    restart: always
     deploy:
       resources:
         limits:
@@ -26,135 +115,113 @@ services:
         max-file: "10"
         labels: "service=titanium"
 
-  postgres:
+  # Nginx Reverse Proxy & Frontend Server
+  nginx:
+    image: nginx:alpine
+    container_name: titanium-nginx-prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - titanium
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - titanium-prod-network
     restart: always
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-titanium_secure_pass_2026}
-    deploy:
-      resources:
-        limits:
-          cpus: '2'
-          memory: 4G
-        reservations:
-          cpus: '1'
-          memory: 2G
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "50m"
-        max-file: "5"
-
-  redis:
-    restart: always
-    command: 
-      - redis-server
-      - --appendonly yes
-      - --requirepass ${REDIS_PASSWORD:-titanium_redis_pass_2026}
-      - --maxmemory 4gb
-      - --maxmemory-policy allkeys-lru
-      - --save 900 1
-      - --save 300 10
-      - --save 60 10000
     deploy:
       resources:
         limits:
           cpus: '1'
-          memory: 2G
+          memory: 1G
         reservations:
           cpus: '0.5'
-          memory: 1G
+          memory: 512M
     logging:
       driver: "json-file"
       options:
         max-size: "50m"
         max-file: "5"
+        labels: "service=nginx"
 
+  # Prometheus Monitoring
   prometheus:
-    restart: always
+    image: prom/prometheus:latest
+    container_name: titanium-prometheus-prod
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=30d'
-      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
-      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--storage.tsdb.path=/prometheus'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_prod_data:/prometheus
+    expose:
+      - "9090"
+    networks:
+      - titanium-prod-network
+    restart: always
     deploy:
       resources:
         limits:
-          cpus: '1'
-          memory: 2G
-        reservations:
-          cpus: '0.5'
           memory: 1G
+        reservations:
+          memory: 512M
     logging:
       driver: "json-file"
       options:
         max-size: "50m"
         max-file: "5"
+        labels: "service=prometheus"
 
+  # Grafana Dashboard
   grafana:
-    restart: always
+    image: grafana/grafana:latest
+    container_name: titanium-grafana-prod
+    env_file: .env.production
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin_password_2026}
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_INSTALL_PLUGINS: grafana-piechart-panel
-      GF_SERVER_ROOT_URL: ${GRAFANA_URL:-http://localhost:3001}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-secure_grafana_password_2026}
+      GF_INSTALL_PLUGINS: 'grafana-piechart-panel'
+    volumes:
+      - grafana_prod_data:/var/lib/grafana
+    expose:
+      - "3001"
+    depends_on:
+      - prometheus
+    networks:
+      - titanium-prod-network
+    restart: always
     deploy:
       resources:
         limits:
-          cpus: '1'
           memory: 1G
         reservations:
-          cpus: '0.5'
           memory: 512M
     logging:
       driver: "json-file"
       options:
         max-size: "50m"
         max-file: "5"
+        labels: "service=grafana"
 
-  jaeger:
-    restart: always
-    environment:
-      COLLECTOR_ZIPKIN_HOST_PORT: 9411
-      MEMORY_MAX_TRACES: 10000
-    deploy:
-      resources:
-        limits:
-          cpus: '1'
-          memory: 1G
-        reservations:
-          cpus: '0.5'
-          memory: 512M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "50m"
-        max-file: "5"
+volumes:
+  postgres_prod_data:
+    driver: local
+  redis_prod_data:
+    driver: local
+  prometheus_prod_data:
+    driver: local
+  grafana_prod_data:
+    driver: local
 
-  watchtower:
-    restart: always
-    environment:
-      WATCHTOWER_TIMEOUT: 60s
-      WATCHTOWER_POLL_INTERVAL: 86400
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_LABEL_ENABLE: "true"
-      WATCHTOWER_LOG_LEVEL: info
-      # Uncomment for Slack notifications
-      # WATCHTOWER_NOTIFICATIONS: slack
-      # WATCHTOWER_NOTIFICATION_SLACK_HOOK_URL: ${SLACK_WEBHOOK_URL}
-      # WATCHTOWER_NOTIFICATION_SLACK_IDENTIFIER: Titanium-Updates
-    deploy:
-      resources:
-        limits:
-          cpus: '0.5'
-          memory: 512M
-        reservations:
-          cpus: '0.25'
-          memory: 256M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "3"
+networks:
+  titanium-prod-network:
+    driver: bridge
+    name: titanium-prod-network

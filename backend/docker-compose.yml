@@ -55,7 +55,7 @@ services:
     image: titanium:latest
     container_name: titanium-engine
     environment:
-      TITANIUM_ENV: production
+      TITANIUM_ENV: development
       TITANIUM_SERVER_HOST: 0.0.0.0
       TITANIUM_SERVER_PORT: 3000
       TITANIUM_DATABASE_HOST: postgres
@@ -71,8 +71,8 @@ services:
       TITANIUM_REDIS_PASSWORD: titanium_redis_pass_2026
       TITANIUM_REDIS_DB: 0
       TITANIUM_REDIS_POOL_SIZE: 10
-      TITANIUM_MARKET_WEBSOCKET_URL: wss://stream.binance.com:9443/ws
-      TITANIUM_MARKET_REST_URL: https://api.binance.com
+      TITANIUM_MARKET_WEBSOCKET_URL: wss://fstream.binance.com
+      TITANIUM_MARKET_REST_URL: https://fapi.binance.com
       TITANIUM_MARKET_EXCHANGES: Binance,Hyperliquid
       TITANIUM_MARKET_SYMBOLS: BTCUSDT,ETHUSDT,SOLUSDT,NEARUSDT,AVAXUSDT,LINKUSDT
       TITANIUM_MARKET_RECONNECT_DELAY: 5s
@@ -81,7 +81,7 @@ services:
       TITANIUM_ENGINE_MARKET_DATA_BUFFER: 5000
       TITANIUM_ENGINE_STRATEGY_BUFFER: 500
       TITANIUM_ENGINE_BACKTEST_TIMEOUT: 5m
-      TITANIUM_TELEMETRY_LOG_LEVEL: info
+      TITANIUM_TELEMETRY_LOG_LEVEL: debug
       TITANIUM_TELEMETRY_JAEGER_ENABLED: "true"
       TITANIUM_TELEMETRY_JAEGER_ENDPOINT: http://jaeger:14268/api/traces
       TITANIUM_TELEMETRY_PROMETHEUS_PORT: 9090

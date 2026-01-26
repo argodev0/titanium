@@ -9,6 +9,7 @@ import (
 	"github.com/titanium-trading/backend/internal/engine"
 	"github.com/titanium-trading/backend/internal/repository"
 	"github.com/titanium-trading/backend/pkg/logger"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -114,7 +115,7 @@ func (bw *BacktestWorker) Run(ctx context.Context, strategyID uuid.UUID) error {
 	}
 
 	// Update strategy with backtest result
-	strategy.BacktestResult = []byte(`{"status":"completed"}`)
+	strategy.BacktestResult = datatypes.NewJSONType(domain.JSONMap(result))
 	strategy.Status = "published"
 
 	if err := bw.db.Save(&strategy).Error; err != nil {
