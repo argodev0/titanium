@@ -17,6 +17,7 @@ const (
 	EventOrderCreated    EventType = "order_created"
 	EventOrderFilled     EventType = "order_filled"
 	EventOrderCanceled   EventType = "order_canceled"
+	EventOrderUpdate     EventType = "order_update"
 	EventSignalGenerated EventType = "signal_generated"
 	EventBotStarted      EventType = "bot_started"
 	EventBotStopped      EventType = "bot_stopped"

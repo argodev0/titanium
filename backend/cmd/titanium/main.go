@@ -185,6 +185,17 @@ func setupRoutes(app *fiber.App, h *handler.APIHandler) {
 	portfolio.Get("/", h.GetPortfolio)
 	portfolio.Get("/live", h.GetLivePortfolio)
 
+	// Balance endpoints
+	binance := v1.Group("/binance")
+	binance.Get("/balance/spot", h.GetSpotBalance)
+	binance.Get("/balance/margin", h.GetMarginBalance)
+	binance.Get("/balance/futures", h.GetFuturesBalance)
+	binance.Get("/balance/all", h.GetAllBalances)
+
+	// WebSocket endpoints (market streaming and order updates)
+	v1.Get("/market/stream", h.MarketStreamWS)
+	v1.Get("/orders/stream", h.OrderStreamWS)
+
 	// Market endpoints
 	market := v1.Group("/market")
 	market.Get("/tickers", h.GetMarketTickers)

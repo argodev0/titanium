@@ -1,0 +1,19 @@
+
+> titanium-frontend@1.0.7 dev
+> vite
+
+
+  VITE v7.3.1  ready in 262 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+  ➜  press h + enter to show help
+11:12:04 PM [vite] (client) hmr update /src/App.jsx, /src/index.css
+11:12:28 PM [vite] (client) hmr update /src/index.css, /src/App.jsx, /src/components/AccountsTab.jsx, /src/components/PortfolioTab.jsx, /src/components/BotsTab.jsx, /src/components/MarketTerminal.jsx
+11:12:28 PM [vite] (client) hmr update /src/index.css, /src/components/PortfolioTab.jsx
+11:12:28 PM [vite] (client) hmr update /src/index.css, /src/components/AccountsTab.jsx
+11:12:28 PM [vite] (client) hmr update /src/index.css, /src/components/BotsTab.jsx
+11:12:28 PM [vite] (client) hmr update /src/index.css, /src/components/MarketTerminal.jsx
+11:12:28 PM [vite] (client) hmr update /src/App.jsx, /src/index.css
+11:12:33 PM [vite] (client) hmr update /src/App.jsx, /src/index.css
+11:13:14 PM [vite] (client) hmr update /src/App.jsx, /src/index.css

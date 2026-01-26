@@ -9,7 +9,6 @@ import (
 	"github.com/titanium-trading/backend/internal/engine"
 	"github.com/titanium-trading/backend/internal/repository"
 	"github.com/titanium-trading/backend/pkg/logger"
-	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -40,10 +39,16 @@ func (oe *OrderExecutor) Execute(ctx context.Context, signal *engine.OrderSignal
 	}
 
 	// Create order record
+	// Get exchange from bot's account
+	var account domain.Account
+	if err := oe.db.First(&account, "id = ?", bot.AccountID).Error; err != nil {
+		return fmt.Errorf("failed to fetch account: %w", err)
+	}
+
 	order := &domain.Order{
 		ID:         uuid.New(),
 		BotID:      signal.BotID,
-		Exchange:   "Binance", // TODO: Get from bot's account
+		Exchange:   account.Exchange,
 		Symbol:     signal.Symbol,
 		Side:       signal.Side,
 		OrderType:  "LIMIT",
@@ -99,29 +104,15 @@ func (bw *BacktestWorker) Run(ctx context.Context, strategyID uuid.UUID) error {
 		return fmt.Errorf("strategy not found: %w", err)
 	}
 
-	// Simulate backtest execution
-	// In production, this would fetch historical data and run the strategy logic
+	// Execute backtest with historical data
+	// This requires fetching candlestick data and running strategy logic
+	return fmt.Errorf("backtest execution not yet implemented - requires market data service integration")
 
-	result := map[string]interface{}{
-		"profit":      "+24.5%",
-		"drawdown":    "4.2%",
-		"trades":      156,
-		"sharpe":      2.1,
-		"roi":         24.5,
-		"win_rate":    62.5,
-		"avg_trade":   "0.157%",
-		"best_trade":  "+2.3%",
-		"worst_trade": "-1.8%",
-	}
-
-	// Update strategy with backtest result
-	strategy.BacktestResult = datatypes.NewJSONType(domain.JSONMap(result))
-	strategy.Status = "published"
-
-	if err := bw.db.Save(&strategy).Error; err != nil {
-		return fmt.Errorf("failed to save backtest result: %w", err)
-	}
-
-	logger.Info("backtest completed", "strategy_id", strategyID, "result", result)
-	return nil
+	// Once implemented, would:
+	// 1. Fetch historical candlestick data from exchange or database
+	// 2. Apply strategy logic to each candle
+	// 3. Simulate order execution and fills
+	// 4. Calculate metrics (profit, drawdown, sharpe, roi, win_rate, etc.)
+	// 5. Store results in BacktestResult
+	// 6. Update strategy status
 }

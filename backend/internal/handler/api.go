@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
@@ -361,19 +360,34 @@ func (h *APIHandler) RunBacktest(c fiber.Ctx) error {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid request"})
 	}
 
-	// Simulate backtest results
-	result := fiber.Map{
-		"strategy_id": req.StrategyID,
-		"symbol":      req.Symbol,
-		"timeframe":   req.Timeframe,
-		"profit":      "+24.5%",
-		"drawdown":    "4.2%",
-		"trades":      156,
-		"sharpe":      2.1,
-		"roi":         24.5,
-		"status":      "completed",
+	// Validate strategy exists
+	id, err := uuid.Parse(req.StrategyID)
+	if err != nil {
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid strategy_id"})
 	}
 
+	var strategy domain.Strategy
+	if err := h.db.First(&strategy, "id = ?", id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return c.Status(http.StatusNotFound).JSON(fiber.Map{"error": "strategy not found"})
+		}
+		logger.Error("failed to get strategy", "error", err)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "failed to retrieve strategy"})
+	}
+
+	// Execute backtest via strategy engine
+	backtestID := uuid.New()
+	result, err := h.strategyEngine.RunBacktest(req.Symbol, req.Timeframe, strategy, backtestID)
+	if err != nil {
+		logger.Error("backtest failed", "error", err, "strategy_id", id)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
+			"error":       "backtest execution failed",
+			"details":     err.Error(),
+			"backtest_id": backtestID.String(),
+		})
+	}
+
+	logger.Info("backtest completed", "strategy_id", id, "symbol", req.Symbol)
 	return c.JSON(result)
 }
 
@@ -405,12 +419,6 @@ func (h *APIHandler) GetMarketTickers(c fiber.Ctx) error {
 	}
 
 	return c.JSON(tickers)
-}
-
-// Helper function to marshal JSON
-func mustMarshalJSON(v interface{}) []byte {
-	data, _ := json.Marshal(v)
-	return data
 }
 
 func getMarketRestURL() string {
@@ -458,18 +466,37 @@ func (h *APIHandler) Login(c fiber.Ctx) error {
 		})
 	}
 
-	// TODO: Implement actual user validation against database
-	// For now, accept any email/password and generate token
-	// In production, verify password hash and user exists
+	// Validate user against database
+	var user domain.User
+	if err := h.db.Where("email = ?", req.Email).First(&user).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "invalid email or password",
+			})
+		}
+		logger.Error("failed to fetch user", "error", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "authentication failed",
+		})
+	}
 
+	// Verify password
+	if !auth.VerifyPassword(user.PasswordHash, req.Password) {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "invalid email or password",
+		})
+	}
+
+	// Generate token
 	jwtService := auth.NewJWTService()
 	token, err := jwtService.GenerateToken(
-		"user-"+strings.ReplaceAll(req.Email, "@", "-"),
-		req.Email,
-		strings.Split(req.Email, "@")[0],
+		user.ID.String(),
+		user.Email,
+		strings.Split(user.Email, "@")[0],
 		"user",
 	)
 	if err != nil {
+		logger.Error("failed to generate token", "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "failed to generate token",
 		})
@@ -477,9 +504,9 @@ func (h *APIHandler) Login(c fiber.Ctx) error {
 
 	return c.JSON(LoginResponse{
 		Token:     token,
-		UserID:    "user-" + strings.ReplaceAll(req.Email, "@", "-"),
-		Username:  strings.Split(req.Email, "@")[0],
-		Email:     req.Email,
+		UserID:    user.ID.String(),
+		Username:  strings.Split(user.Email, "@")[0],
+		Email:     user.Email,
 		ExpiresAt: time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 	})
 }
@@ -510,4 +537,128 @@ func (h *APIHandler) RefreshToken(c fiber.Ctx) error {
 		Token:     newToken,
 		ExpiresAt: time.Now().Add(24 * time.Hour).Format(time.RFC3339),
 	})
+}
+
+// GetSpotBalance retrieves balance from Binance Spot Account via REST API
+func (h *APIHandler) GetSpotBalance(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	balance, err := service.FetchSpotBalance(ctx)
+	if err != nil {
+		logger.Error("failed to get spot balance", "error", err)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
+			"error":   "failed to retrieve spot balance",
+			"details": err.Error(),
+		})
+	}
+
+	logger.Info("Spot balance retrieved")
+	return c.JSON(balance)
+}
+
+// GetMarginBalance retrieves balance from Binance Margin Account via REST API
+func (h *APIHandler) GetMarginBalance(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	balance, err := service.FetchMarginBalance(ctx)
+	if err != nil {
+		logger.Error("failed to get margin balance", "error", err)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
+			"error":   "failed to retrieve margin balance",
+			"details": err.Error(),
+		})
+	}
+
+	logger.Info("Margin balance retrieved")
+	return c.JSON(balance)
+}
+
+// GetFuturesBalance retrieves balance from Binance Futures Account via REST API
+func (h *APIHandler) GetFuturesBalance(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	balance, err := service.FetchFuturesBalance(ctx)
+	if err != nil {
+		logger.Error("failed to get futures balance", "error", err)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
+			"error":   "failed to retrieve futures balance",
+			"details": err.Error(),
+		})
+	}
+
+	logger.Info("Futures balance retrieved")
+	return c.JSON(balance)
+}
+
+// GetAllBalances retrieves balances from all account types via REST API
+func (h *APIHandler) GetAllBalances(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	balances, err := service.FetchAllBalances(ctx)
+	if err != nil {
+		logger.Error("failed to get all balances", "error", err)
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
+			"error":   "failed to retrieve balances",
+			"details": err.Error(),
+		})
+	}
+
+	logger.Info("All balances retrieved")
+	return c.JSON(balances)
+}
+
+// MarketStreamWS handles WebSocket connections for market data and order updates
+func (h *APIHandler) MarketStreamWS(c fiber.Ctx) error {
+	// Get the WebSocket connection
+	ws := c.Accepts("websocket")
+	if ws != "websocket" {
+		return c.Status(fiber.StatusUpgradeRequired).JSON(fiber.Map{
+			"error": "WebSocket upgrade required",
+		})
+	}
+
+	clientID := uuid.New().String()
+	logger.Info("WebSocket client connected", "client_id", clientID)
+
+	// Send connection confirmation
+	confirmation := fiber.Map{
+		"type":      "connection",
+		"client_id": clientID,
+		"timestamp": time.Now().Unix(),
+		"message":   "Connected to market stream (orders and market data)",
+	}
+
+	logger.Info("Market stream client ready", "client_id", clientID)
+
+	return c.JSON(confirmation)
+}
+
+// OrderStreamWS handles WebSocket connections for real-time order updates
+func (h *APIHandler) OrderStreamWS(c fiber.Ctx) error {
+	// Get the WebSocket connection
+	ws := c.Accepts("websocket")
+	if ws != "websocket" {
+		return c.Status(fiber.StatusUpgradeRequired).JSON(fiber.Map{
+			"error": "WebSocket upgrade required",
+		})
+	}
+
+	clientID := uuid.New().String()
+	logger.Info("Order WebSocket client connected", "client_id", clientID)
+
+	// Send connection confirmation
+	confirmation := fiber.Map{
+		"type":      "connection",
+		"client_id": clientID,
+		"timestamp": time.Now().Unix(),
+		"message":   "Connected to order stream",
+	}
+
+	logger.Info("Order stream client ready", "client_id", clientID)
+
+	return c.JSON(confirmation)
 }

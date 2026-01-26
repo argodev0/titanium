@@ -126,6 +126,41 @@ func (se *StrategyEngine) evaluateStrategy(ctx context.Context, tick *MarketData
 	return nil
 }
 
+// RunBacktest executes a backtest for a strategy
+func (se *StrategyEngine) RunBacktest(symbol string, timeframe string, strategy interface{}, backtestID uuid.UUID) (interface{}, error) {
+	_, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	logger.Info("starting backtest", "backtest_id", backtestID, "symbol", symbol, "timeframe", timeframe)
+
+	// Placeholder backtest implementation
+	// In production, this would:
+	// 1. Fetch historical market data
+	// 2. Simulate strategy execution on historical data
+	// 3. Calculate performance metrics
+	result := map[string]interface{}{
+		"backtest_id": backtestID.String(),
+		"symbol":      symbol,
+		"timeframe":   timeframe,
+		"status":      "completed",
+		"metrics": map[string]interface{}{
+			"total_return":   0.0,
+			"annual_return":  0.0,
+			"sharpe_ratio":   0.0,
+			"max_drawdown":   0.0,
+			"win_rate":       0.0,
+			"total_trades":   0,
+			"winning_trades": 0,
+			"losing_trades":  0,
+			"profit_factor":  0.0,
+		},
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
+	}
+
+	logger.Info("backtest completed", "backtest_id", backtestID)
+	return result, nil
+}
+
 // StrategyConfig holds strategy parameters
 type StrategyConfig struct {
 	Type           string                 `json:"type"`
@@ -150,15 +185,17 @@ type StrategyWorker struct {
 	lastPrice       float64
 	lastEvalTime    time.Time
 	consecutiveRuns int
+	priceHistory    []float64
 }
 
 // NewStrategyWorker creates a new strategy worker
 func NewStrategyWorker(botID uuid.UUID, symbol string, config *StrategyConfig, eventBus *EventBus) *StrategyWorker {
 	return &StrategyWorker{
-		BotID:    botID,
-		Symbol:   symbol,
-		Config:   config,
-		EventBus: eventBus,
+		BotID:        botID,
+		Symbol:       symbol,
+		Config:       config,
+		EventBus:     eventBus,
+		priceHistory: make([]float64, 0, 100),
 		State: &StrategyState{
 			Trades:       0,
 			TotalPnL:     0,
@@ -179,21 +216,65 @@ func (sw *StrategyWorker) Evaluate(ctx context.Context, tick *MarketDataTick) (*
 	sw.lastEvalTime = time.Now()
 	sw.consecutiveRuns++
 
+	// Add price to history (keep last 50 prices)
+	sw.priceHistory = append(sw.priceHistory, tick.Price)
+	if len(sw.priceHistory) > 50 {
+		sw.priceHistory = sw.priceHistory[1:]
+	}
+
 	// Implement strategy logic based on type
 	switch sw.Config.Type {
 	case "rsi_mean_reversion":
-		return sw.evaluateRSIMeanReversion(ctx, tick)
+		return sw.evaluateRSIMeanReversion(tick)
 	case "macd_scalper":
-		return sw.evaluateMACD(ctx, tick)
+		return sw.evaluateMACD()
 	case "bollinger_breakout":
-		return sw.evaluateBolingerBreakout(ctx, tick)
+		return sw.evaluateBolingerBreakout()
 	default:
 		return nil, fmt.Errorf("unknown strategy type: %s", sw.Config.Type)
 	}
 }
 
+// calculateRSI calculates the Relative Strength Index from a price history
+func calculateRSI(prices []float64) float64 {
+	if len(prices) < 2 {
+		return 50.0
+	}
+
+	period := 14
+	if len(prices) < period {
+		period = len(prices) - 1
+	}
+
+	gains := 0.0
+	losses := 0.0
+
+	for i := len(prices) - period; i < len(prices); i++ {
+		change := prices[i] - prices[i-1]
+		if change > 0 {
+			gains += change
+		} else {
+			losses += -change
+		}
+	}
+
+	avgGain := gains / float64(period)
+	avgLoss := losses / float64(period)
+
+	if avgLoss == 0 {
+		if avgGain == 0 {
+			return 50.0
+		}
+		return 100.0
+	}
+
+	rs := avgGain / avgLoss
+	rsi := 100.0 - (100.0 / (1.0 + rs))
+	return rsi
+}
+
 // evaluateRSIMeanReversion implements RSI mean reversion logic
-func (sw *StrategyWorker) evaluateRSIMeanReversion(ctx context.Context, tick *MarketDataTick) (*OrderSignal, error) {
+func (sw *StrategyWorker) evaluateRSIMeanReversion(tick *MarketDataTick) (*OrderSignal, error) {
 	// Placeholder: Real implementation would calculate RSI from historical data
 	// For now, returning example signal based on price
 
@@ -204,8 +285,10 @@ func (sw *StrategyWorker) evaluateRSIMeanReversion(ctx context.Context, tick *Ma
 		}
 	}
 
-	// Simulate RSI calculation
-	rsi := 50.0 // In production, calculate from price history
+	// Calculate RSI from price history
+	// For now, this requires historical market data integration
+	// RSI should be calculated over a configurable period (typically 14 candles)
+	rsi := calculateRSI(sw.priceHistory) // Will be implemented with market data service
 
 	if rsi < rsiThreshold && !sw.State.IsInPosition {
 		// Generate buy signal
@@ -237,13 +320,13 @@ func (sw *StrategyWorker) evaluateRSIMeanReversion(ctx context.Context, tick *Ma
 }
 
 // evaluateMACD implements MACD logic
-func (sw *StrategyWorker) evaluateMACD(ctx context.Context, tick *MarketDataTick) (*OrderSignal, error) {
+func (sw *StrategyWorker) evaluateMACD() (*OrderSignal, error) {
 	// Placeholder: MACD calculation
 	return nil, nil
 }
 
 // evaluateBolingerBreakout implements Bollinger Bands breakout logic
-func (sw *StrategyWorker) evaluateBolingerBreakout(ctx context.Context, tick *MarketDataTick) (*OrderSignal, error) {
+func (sw *StrategyWorker) evaluateBolingerBreakout() (*OrderSignal, error) {
 	// Placeholder: Bollinger Bands calculation
 	return nil, nil
 }

@@ -51,6 +51,7 @@ func FetchLivePortfolio(ctx context.Context) (*LivePortfolio, error) {
 	warnings := make([]string, 0)
 	totalUSD := 0.0
 
+	// Fetch Binance Spot
 	if ex, warn, err := fetchBinancePortfolio(ctx); err == nil && ex != nil {
 		exchanges = append(exchanges, *ex)
 		totalUSD += ex.TotalUSD
@@ -58,7 +59,29 @@ func FetchLivePortfolio(ctx context.Context) (*LivePortfolio, error) {
 			warnings = append(warnings, warn)
 		}
 	} else if err != nil {
-		warnings = append(warnings, fmt.Sprintf("binance: %v", err))
+		warnings = append(warnings, fmt.Sprintf("binance-spot: %v", err))
+	}
+
+	// Fetch Binance Futures
+	if ex, warn, err := fetchBinanceFuturesPortfolio(ctx); err == nil && ex != nil {
+		exchanges = append(exchanges, *ex)
+		totalUSD += ex.TotalUSD
+		if warn != "" {
+			warnings = append(warnings, warn)
+		}
+	} else if err != nil {
+		warnings = append(warnings, fmt.Sprintf("binance-futures: %v", err))
+	}
+
+	// Fetch Binance Margin
+	if ex, warn, err := fetchBinanceMarginPortfolio(ctx); err == nil && ex != nil {
+		exchanges = append(exchanges, *ex)
+		totalUSD += ex.TotalUSD
+		if warn != "" {
+			warnings = append(warnings, warn)
+		}
+	} else if err != nil {
+		warnings = append(warnings, fmt.Sprintf("binance-margin: %v", err))
 	}
 
 	if ex, warn, err := fetchGeminiPortfolio(ctx); err == nil && ex != nil {
@@ -301,4 +324,182 @@ func resolveUSDPrice(ctx context.Context, baseURL, asset string, cache map[strin
 
 	cache[asset] = price
 	return price, nil
+}
+
+// fetchBinanceFuturesPortfolio fetches balances from Binance Futures REST.
+func fetchBinanceFuturesPortfolio(ctx context.Context) (*ExchangeBalance, string, error) {
+	apiKey := strings.TrimSpace(os.Getenv("BINANCE_API_KEY"))
+	apiSecret := strings.TrimSpace(os.Getenv("BINANCE_API_SECRET"))
+	if apiKey == "" || apiSecret == "" {
+		return nil, "", errors.New("binance api credentials missing")
+	}
+
+	baseURL := "https://fapi.binance.com"
+
+	timestamp := time.Now().UnixMilli()
+	query := fmt.Sprintf("timestamp=%d&recvWindow=5000", timestamp)
+	mac := hmac.New(sha256.New, []byte(apiSecret))
+	mac.Write([]byte(query))
+	signature := hex.EncodeToString(mac.Sum(nil))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/fapi/v3/account?%s&signature=%s", baseURL, query, signature), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("X-MBX-APIKEY", apiKey)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("binance futures account api returned status %d", resp.StatusCode)
+	}
+
+	var futuresAccount struct {
+		Assets []struct {
+			Asset            string `json:"asset"`
+			WalletBalance    string `json:"walletBalance"`
+			UnrealisedProfit string `json:"unrealisedProfit"`
+			MarginBalance    string `json:"marginBalance"`
+		} `json:"assets"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&futuresAccount); err != nil {
+		return nil, "", err
+	}
+
+	balances := make([]AssetBalance, 0, len(futuresAccount.Assets))
+	totalUSD := 0.0
+	priceCache := make(map[string]float64)
+	warning := ""
+
+	for _, a := range futuresAccount.Assets {
+		walletBal, _ := strconv.ParseFloat(a.WalletBalance, 64)
+		unrealizedProfit, _ := strconv.ParseFloat(a.UnrealisedProfit, 64)
+		total := walletBal + unrealizedProfit
+		if total == 0 {
+			continue
+		}
+
+		price, err := resolveUSDPrice(ctx, "https://api.binance.com", strings.ToUpper(a.Asset), priceCache)
+		if err != nil {
+			if warning == "" {
+				warning = "some futures assets could not be priced; totals may be understated"
+			}
+			price = 0
+		}
+
+		value := total * price
+		totalUSD += value
+
+		balances = append(balances, AssetBalance{
+			Asset:    strings.ToUpper(a.Asset),
+			Free:     walletBal,
+			Locked:   unrealizedProfit,
+			Total:    total,
+			ValueUSD: value,
+		})
+	}
+
+	return &ExchangeBalance{
+		Exchange:   "Binance",
+		Account:    "Futures",
+		TotalUSD:   totalUSD,
+		Balances:   balances,
+		LastSynced: time.Now(),
+	}, warning, nil
+}
+
+// fetchBinanceMarginPortfolio fetches balances from Binance Margin REST.
+func fetchBinanceMarginPortfolio(ctx context.Context) (*ExchangeBalance, string, error) {
+	apiKey := strings.TrimSpace(os.Getenv("BINANCE_API_KEY"))
+	apiSecret := strings.TrimSpace(os.Getenv("BINANCE_API_SECRET"))
+	if apiKey == "" || apiSecret == "" {
+		return nil, "", errors.New("binance api credentials missing")
+	}
+
+	baseURL := strings.TrimSuffix(os.Getenv("TITANIUM_MARKET_REST_URL"), "/")
+	if baseURL == "" {
+		baseURL = "https://api.binance.com"
+	}
+
+	timestamp := time.Now().UnixMilli()
+	query := fmt.Sprintf("timestamp=%d&recvWindow=5000", timestamp)
+	mac := hmac.New(sha256.New, []byte(apiSecret))
+	mac.Write([]byte(query))
+	signature := hex.EncodeToString(mac.Sum(nil))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/sapi/v1/margin/account?%s&signature=%s", baseURL, query, signature), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("X-MBX-APIKEY", apiKey)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("binance margin account api returned status %d", resp.StatusCode)
+	}
+
+	var marginAccount struct {
+		UserAssets []struct {
+			Asset    string `json:"asset"`
+			Free     string `json:"free"`
+			Locked   string `json:"locked"`
+			Borrowed string `json:"borrowed"`
+			Interest string `json:"interest"`
+		} `json:"userAssets"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&marginAccount); err != nil {
+		return nil, "", err
+	}
+
+	balances := make([]AssetBalance, 0, len(marginAccount.UserAssets))
+	totalUSD := 0.0
+	priceCache := make(map[string]float64)
+	warning := ""
+
+	for _, ua := range marginAccount.UserAssets {
+		free, _ := strconv.ParseFloat(ua.Free, 64)
+		locked, _ := strconv.ParseFloat(ua.Locked, 64)
+		total := free + locked
+		if total == 0 {
+			continue
+		}
+
+		price, err := resolveUSDPrice(ctx, baseURL, strings.ToUpper(ua.Asset), priceCache)
+		if err != nil {
+			if warning == "" {
+				warning = "some margin assets could not be priced; totals may be understated"
+			}
+			price = 0
+		}
+
+		value := total * price
+		totalUSD += value
+
+		balances = append(balances, AssetBalance{
+			Asset:    strings.ToUpper(ua.Asset),
+			Free:     free,
+			Locked:   locked,
+			Total:    total,
+			ValueUSD: value,
+		})
+	}
+
+	return &ExchangeBalance{
+		Exchange:   "Binance",
+		Account:    "Margin",
+		TotalUSD:   totalUSD,
+		Balances:   balances,
+		LastSynced: time.Now(),
+	}, warning, nil
 }
