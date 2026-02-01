@@ -90,42 +90,6 @@ func (mds *MarketDataStream) Connect(ctx context.Context) error {
 	return nil
 }
 
-// subscribeToSymbol sends a subscription message for a symbol (kept for dynamic subscriptions)
-func (mds *MarketDataStream) subscribeToSymbol(ctx context.Context, symbol string) error {
-	stream := strings.ToLower(symbol) + "@ticker"
-	subscription := map[string]interface{}{
-		"method": "SUBSCRIBE",
-		"params": []string{stream},
-		"id":     time.Now().UnixNano(),
-	}
-
-	data, err := json.Marshal(subscription)
-	if err != nil {
-		logger.Error("[WS_DEBUG] failed to marshal subscription",
-			"symbol", symbol,
-			"error", err,
-		)
-		return fmt.Errorf("failed to marshal subscription: %w", err)
-	}
-
-	logger.Debug("[WS_DEBUG] sending subscription",
-		"symbol", symbol,
-		"stream", stream,
-		"payload", string(data),
-	)
-
-	if err := mds.conn.Write(ctx, websocket.MessageText, data); err != nil {
-		logger.Error("[WS_DEBUG] failed to send subscription",
-			"symbol", symbol,
-			"error", err,
-		)
-		return fmt.Errorf("failed to send subscription: %w", err)
-	}
-
-	logger.Debug("[WS_DEBUG] subscribed to symbol", "symbol", symbol, "stream", stream)
-	return nil
-}
-
 // Listen starts listening for market data updates
 func (mds *MarketDataStream) Listen(ctx context.Context) error {
 	messageCount := 0

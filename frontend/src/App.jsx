@@ -12,6 +12,7 @@ import AccountsTab from './components/AccountsTab';
 import PortfolioTab from './components/PortfolioTab';
 import BotsTab from './components/BotsTab';
 import MarketTerminal from './components/MarketTerminal';
+import StrategyForge from './components/StrategyForge';
 import { portfolioService, marketService } from './services/api';
 
 /**
@@ -195,6 +196,9 @@ export default function TitaniumApp() {
           {renderSidebarItem('terminal', Terminal, 'Market Terminal')}
           {renderSidebarItem('bots', Bot, 'Bot Command')}
           
+          <div className="text-[10px] font-bold text-slate-600 uppercase tracking-widest px-4 mb-4 mt-8">Development</div>
+          {renderSidebarItem('forge', Sparkles, 'Strategy Forge')}
+          
           <div className="text-[10px] font-bold text-slate-600 uppercase tracking-widest px-4 mb-4 mt-8">Management</div>
           {renderSidebarItem('accounts', ShieldCheck, 'Accounts')}
           {renderSidebarItem('analysis', BrainCircuit, 'AI Analysis')}
@@ -325,6 +329,11 @@ export default function TitaniumApp() {
               <BotsTab userId={userId} />
             )}
 
+            {/* Strategy Forge Tab */}
+            {activeTab === 'forge' && (
+              <StrategyForge userId={userId} />
+            )}
+
             {/* Accounts Tab */}
             {activeTab === 'accounts' && (
               <AccountsTab />
@@ -335,45 +344,176 @@ export default function TitaniumApp() {
               <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
                 <div>
                   <h2 className="text-2xl font-black tracking-tight text-white">AI Market Analysis</h2>
-                  <p className="text-slate-500 mt-1">Real-time AI-powered market insights</p>
+                  <p className="text-slate-500 mt-1">Real-time AI-powered market insights and recommendations</p>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Sentiment */}
+                  {/* Market Sentiment */}
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6">
-                    <h3 className="font-bold text-slate-200 mb-4">Market Sentiment</h3>
-                    <div className="text-lg font-black text-emerald-400 mb-4">Bullish 🚀</div>
-                    <div className="space-y-2 text-sm text-slate-400">
-                      <p>• Strong buyer momentum</p>
-                      <p>• Whale accumulation detected</p>
-                      <p>• Technical breakout forming</p>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-bold text-slate-200">Market Sentiment</h3>
+                      <Sparkles size={18} className="text-purple-400" />
+                    </div>
+                    <div className="text-3xl font-black text-emerald-400 mb-4">Bullish 🚀</div>
+                    <div className="space-y-2 text-sm text-slate-400 mb-4">
+                      <p className="flex items-center space-x-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span>Strong buyer momentum detected</span>
+                      </p>
+                      <p className="flex items-center space-x-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span>Whale accumulation in progress</span>
+                      </p>
+                      <p className="flex items-center space-x-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span>Technical breakout pattern forming</span>
+                      </p>
+                    </div>
+                    <div className="pt-4 border-t border-slate-800">
+                      <p className="text-xs text-slate-500">Confidence: <span className="font-bold text-emerald-400">87%</span></p>
                     </div>
                   </div>
 
-                  {/* Signals */}
+                  {/* Trading Signals */}
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6">
-                    <h3 className="font-bold text-slate-200 mb-4">Trading Signals</h3>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">BUY Signal</span>
-                        <span className="text-emerald-400 font-bold">Strong</span>
-                      </div>
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">Resistance</span>
-                        <span className="text-rose-400 font-bold">$44,200</span>
-                      </div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-bold text-slate-200">Trading Signals</h3>
+                      <Zap size={18} className="text-yellow-400" />
                     </div>
-                  </div>
-
-                  {/* Chat AI */}
-                  <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6 flex flex-col">
-                    <h3 className="font-bold text-slate-200 mb-4">AI Oracle</h3>
-                    <div className="flex-1 mb-4 max-h-40 overflow-y-auto space-y-2">
-                      {chatMessages.slice(-3).map((msg, i) => (
-                        <div key={i} className={`text-xs p-2 rounded ${msg.role === 'user' ? 'bg-blue-600/20 text-blue-300' : 'bg-slate-800/30 text-slate-300'}`}>
-                          {msg.content}
+                    <div className="space-y-3">
+                      <div className="p-3 rounded-lg bg-emerald-600/10 border border-emerald-500/20">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm text-slate-400">BUY Signal</span>
+                          <span className="text-xs font-bold px-2 py-1 rounded bg-emerald-600/20 text-emerald-400">Strong</span>
                         </div>
-                      ))}
+                        <p className="text-xs text-slate-500">RSI oversold + MACD crossover</p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-800/20 border border-slate-700/30">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm text-slate-400">Entry Point</span>
+                          <span className="font-mono text-sm text-slate-300">$42,500</span>
+                        </div>
+                        <p className="text-xs text-slate-500">Target resistance: $44,200</p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-rose-600/10 border border-rose-500/20">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm text-slate-400">Stop Loss</span>
+                          <span className="font-mono text-sm text-rose-400">$41,800</span>
+                        </div>
+                        <p className="text-xs text-slate-500">Support at previous low</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* AI Chat */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6 flex flex-col">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-bold text-slate-200">AI Oracle</h3>
+                      <BrainCircuit size={18} className="text-blue-400" />
+                    </div>
+                    <div className="flex-1 mb-4 space-y-3 max-h-48 overflow-y-auto custom-scrollbar">
+                      {chatMessages.length === 0 ? (
+                        <div className="text-center text-slate-500 text-sm">
+                          <p className="mb-2">Ask me anything about the market...</p>
+                          <p className="text-xs">I analyze real-time data to provide insights</p>
+                        </div>
+                      ) : (
+                        chatMessages.slice(-5).map((msg, i) => (
+                          <div
+                            key={i}
+                            className={`text-sm p-3 rounded-lg ${
+                              msg.role === 'user'
+                                ? 'bg-blue-600/20 text-blue-300 border border-blue-500/20 ml-4'
+                                : 'bg-slate-800/30 text-slate-300 border border-slate-700/20'
+                            }`}
+                          >
+                            {msg.content}
+                          </div>
+                        ))
+                      )}
+                      <div ref={chatEndRef} />
+                    </div>
+                    <form onSubmit={handleChatSubmit} className="flex space-x-2">
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="Ask me about BTC..."
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:border-blue-500 outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="p-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition"
+                        title="Send message"
+                      >
+                        <Send size={16} />
+                      </button>
+                    </form>
+                  </div>
+                </div>
+
+                {/* Market Analysis Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Technical Analysis */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6">
+                    <h3 className="font-bold text-slate-200 mb-4 flex items-center space-x-2">
+                      <Activity size={18} />
+                      <span>Technical Analysis</span>
+                    </h3>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between py-2 border-b border-slate-800">
+                        <span className="text-slate-400">RSI (14)</span>
+                        <span className="text-emerald-400 font-bold">32 (Oversold)</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-slate-800">
+                        <span className="text-slate-400">MACD</span>
+                        <span className="text-emerald-400 font-bold">Bullish Crossover</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-slate-800">
+                        <span className="text-slate-400">Bollinger Bands</span>
+                        <span className="text-slate-300 font-bold">Touch Lower</span>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <span className="text-slate-400">Volume</span>
+                        <span className="text-emerald-400 font-bold">↑ 15%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Risk Assessment */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-6">
+                    <h3 className="font-bold text-slate-200 mb-4 flex items-center space-x-2">
+                      <ShieldCheck size={18} />
+                      <span>Risk Assessment</span>
+                    </h3>
+                    <div className="space-y-3">
+                      <div>
+                        <div className="flex justify-between text-sm mb-2">
+                          <span className="text-slate-400">Overall Risk</span>
+                          <span className="text-amber-400 font-bold">MEDIUM</span>
+                        </div>
+                        <div className="w-full bg-slate-800 rounded-full h-2">
+                          <div className="bg-amber-500 h-2 rounded-full" style={{ width: '45%' }}></div>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-sm mb-2">
+                          <span className="text-slate-400">Volatility</span>
+                          <span className="text-emerald-400 font-bold">NORMAL</span>
+                        </div>
+                        <div className="w-full bg-slate-800 rounded-full h-2">
+                          <div className="bg-emerald-500 h-2 rounded-full" style={{ width: '35%' }}></div>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-sm mb-2">
+                          <span className="text-slate-400">Liquidation Risk</span>
+                          <span className="text-emerald-400 font-bold">LOW</span>
+                        </div>
+                        <div className="w-full bg-slate-800 rounded-full h-2">
+                          <div className="bg-emerald-500 h-2 rounded-full" style={{ width: '15%' }}></div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

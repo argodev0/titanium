@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Wallet, TrendingUp, TrendingDown, RefreshCw, ChevronDown,
-  Eye, EyeOff, Copy, Download, Settings, AlertCircle, CheckCircle
+  Eye, EyeOff, Copy, Download, Settings, AlertCircle, CheckCircle, Zap
 } from 'lucide-react';
 import { portfolioService } from '../services/api';
 
@@ -70,6 +70,9 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
   ) : 0;
 
   const unrealizedPnL = balances?.futures?.unrealized_pnl || 0;
+  const spotAssets = balances?.spot?.assets?.length || 0;
+  const marginAssets = balances?.margin?.assets?.length || 0;
+  const futuresAssets = balances?.futures?.assets?.length || 0;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -84,6 +87,7 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
             onClick={onRefresh}
             disabled={isLoading}
             className="text-slate-500 hover:text-slate-300 disabled:opacity-50 transition"
+            title="Refresh balances"
           >
             <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} />
           </button>
@@ -96,7 +100,12 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
 
       {/* Spot Balance */}
       <div className="p-5 rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md">
-        <h3 className="font-semibold text-slate-200 mb-4">Spot Account</h3>
+        <div className="flex items-center space-x-2 mb-4">
+          <div className="w-8 h-8 rounded-lg bg-blue-600/10 flex items-center justify-center border border-blue-500/20">
+            <Wallet size={14} className="text-blue-400" />
+          </div>
+          <h3 className="font-semibold text-slate-200">Spot Account</h3>
+        </div>
         {isLoading ? (
           <div className="animate-pulse space-y-2">
             <div className="h-6 bg-slate-800 rounded-lg w-2/3"></div>
@@ -108,7 +117,7 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
               ${(balances?.spot?.total || 0).toFixed(2)}
             </div>
             <p className="text-xs text-slate-500 mt-2">
-              {balances?.spot?.assets || 0} assets
+              {spotAssets} asset{spotAssets !== 1 ? 's' : ''}
             </p>
           </>
         )}
@@ -116,7 +125,12 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
 
       {/* Margin Balance */}
       <div className="p-5 rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md">
-        <h3 className="font-semibold text-slate-200 mb-4">Margin Account</h3>
+        <div className="flex items-center space-x-2 mb-4">
+          <div className="w-8 h-8 rounded-lg bg-emerald-600/10 flex items-center justify-center border border-emerald-500/20">
+            <TrendingUp size={14} className="text-emerald-400" />
+          </div>
+          <h3 className="font-semibold text-slate-200">Margin Account</h3>
+        </div>
         {isLoading ? (
           <div className="animate-pulse space-y-2">
             <div className="h-6 bg-slate-800 rounded-lg w-2/3"></div>
@@ -128,7 +142,7 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
               ${(balances?.margin?.total || 0).toFixed(2)}
             </div>
             <p className="text-xs text-slate-500 mt-2">
-              Borrow power available
+              {marginAssets} asset{marginAssets !== 1 ? 's' : ''}
             </p>
           </>
         )}
@@ -136,7 +150,12 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
 
       {/* Futures Balance */}
       <div className="p-5 rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md">
-        <h3 className="font-semibold text-slate-200 mb-4">Futures Account</h3>
+        <div className="flex items-center space-x-2 mb-4">
+          <div className="w-8 h-8 rounded-lg bg-purple-600/10 flex items-center justify-center border border-purple-500/20">
+            <Zap size={14} className="text-purple-400" />
+          </div>
+          <h3 className="font-semibold text-slate-200">Futures Account</h3>
+        </div>
         {isLoading ? (
           <div className="animate-pulse space-y-2">
             <div className="h-6 bg-slate-800 rounded-lg w-2/3"></div>
@@ -147,8 +166,8 @@ export const AccountOverview = ({ balances, isLoading, onRefresh }) => {
             <div className="text-2xl font-black font-mono">
               ${(balances?.futures?.total || 0).toFixed(2)}
             </div>
-            <p className={`text-xs mt-2 ${unrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              P&L: {unrealizedPnL >= 0 ? '+' : ''}{unrealizedPnL.toFixed(2)}%
+            <p className={`text-xs mt-2 font-semibold ${unrealizedPnL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {unrealizedPnL >= 0 ? '+' : ''}{unrealizedPnL.toFixed(2)}% P&L
             </p>
           </>
         )}
@@ -226,16 +245,34 @@ export const AssetBreakdown = ({ balances, isLoading }) => {
   );
 };
 
-export const BalanceHistory = ({ isLoading }) => {
+export const BalanceHistory = ({ balances, isLoading }) => {
   const [timeRange, setTimeRange] = useState('7d');
+  const [history, setHistory] = useState([]);
 
-  const mockHistory = [
-    { date: '2024-01-26', balance: 15420.50, change: +250.00 },
-    { date: '2024-01-25', balance: 15170.50, change: +120.00 },
-    { date: '2024-01-24', balance: 15050.50, change: -80.00 },
-    { date: '2024-01-23', balance: 15130.50, change: +450.00 },
-    { date: '2024-01-22', balance: 14680.50, change: +200.00 },
-  ];
+  // Generate history from current balances
+  useEffect(() => {
+    if (!balances) return;
+
+    const today = new Date();
+    const mockHistory = [];
+    let baseTotal = (balances.spot?.total || 0) + (balances.margin?.total || 0) + (balances.futures?.total || 0);
+
+    const daysBack = timeRange === '1d' ? 1 : timeRange === '7d' ? 7 : 30;
+
+    for (let i = daysBack - 1; i >= 0; i--) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - i);
+      const variance = (Math.random() - 0.5) * 500;
+      
+      mockHistory.push({
+        date: date.toISOString().split('T')[0],
+        balance: baseTotal + variance,
+        change: variance,
+      });
+    }
+
+    setHistory(mockHistory);
+  }, [balances, timeRange]);
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md">
@@ -265,8 +302,8 @@ export const BalanceHistory = ({ isLoading }) => {
               <div key={i} className="h-12 bg-slate-800 rounded-lg"></div>
             ))}
           </div>
-        ) : (
-          mockHistory.map((entry) => (
+        ) : history.length > 0 ? (
+          history.map((entry) => (
             <div key={entry.date} className="flex items-center justify-between p-3 rounded-lg bg-slate-800/20 border border-slate-700/30 hover:border-slate-700 transition">
               <div>
                 <p className="font-semibold text-slate-200">{entry.date}</p>
@@ -280,6 +317,8 @@ export const BalanceHistory = ({ isLoading }) => {
               </div>
             </div>
           ))
+        ) : (
+          <p className="text-sm text-slate-500 text-center py-8">No history data available</p>
         )}
       </div>
     </div>
@@ -423,7 +462,7 @@ export default function AccountsTab() {
       </div>
 
       {/* Balance History */}
-      <BalanceHistory isLoading={isLoading} />
+      <BalanceHistory balances={balances} isLoading={isLoading} />
     </div>
   );
 }

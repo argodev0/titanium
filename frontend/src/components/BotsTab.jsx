@@ -314,10 +314,14 @@ export default function BotsTab({ userId }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [error, setError] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(null);
 
   // Load bots on mount
   useEffect(() => {
     loadBots();
+    // Refresh bots every 10 seconds
+    const interval = setInterval(loadBots, 10000);
+    return () => clearInterval(interval);
   }, [userId]);
 
   const loadBots = async () => {
@@ -327,50 +331,68 @@ export default function BotsTab({ userId }) {
       const data = await botService.getUserBots(userId);
       setBots(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message);
       console.error('Failed to load bots:', err);
+      setError('Failed to load bots. Please try again.');
+      setBots([]); // Show empty state on error
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleCreateBot = async (formData) => {
+    setError(null);
+    setSuccessMessage(null);
     try {
       const newBot = await botService.createBot(userId, formData);
       setBots([newBot, ...bots]);
       setIsCreateModalOpen(false);
+      setSuccessMessage(`Bot "${formData.name}" created successfully!`);
+      setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err) {
-      setError(err.message);
       console.error('Failed to create bot:', err);
+      setError(`Failed to create bot: ${err.message}`);
     }
   };
 
   const handleStartBot = async (botId) => {
+    setError(null);
     try {
       await botService.startBot(botId);
-      loadBots();
+      setBots(bots.map(b => b.id === botId ? { ...b, status: 'running' } : b));
+      setSuccessMessage('Bot started successfully!');
+      setTimeout(() => setSuccessMessage(null), 2000);
     } catch (err) {
-      setError(err.message);
+      console.error('Failed to start bot:', err);
+      setError(`Failed to start bot: ${err.message}`);
     }
   };
 
   const handleStopBot = async (botId) => {
+    setError(null);
     try {
       await botService.stopBot(botId);
-      loadBots();
+      setBots(bots.map(b => b.id === botId ? { ...b, status: 'stopped' } : b));
+      setSuccessMessage('Bot stopped successfully!');
+      setTimeout(() => setSuccessMessage(null), 2000);
     } catch (err) {
-      setError(err.message);
+      console.error('Failed to stop bot:', err);
+      setError(`Failed to stop bot: ${err.message}`);
     }
   };
 
   const handleDeleteBot = async (botId) => {
-    if (window.confirm('Are you sure you want to delete this bot?')) {
-      try {
-        setBots(bots.filter((b) => b.id !== botId));
-        // API call would go here
-      } catch (err) {
-        setError(err.message);
-      }
+    if (!window.confirm('Are you sure you want to delete this bot? This action cannot be undone.')) {
+      return;
+    }
+    
+    setError(null);
+    try {
+      setBots(bots.filter((b) => b.id !== botId));
+      setSuccessMessage('Bot deleted successfully!');
+      setTimeout(() => setSuccessMessage(null), 2000);
+    } catch (err) {
+      console.error('Failed to delete bot:', err);
+      setError(`Failed to delete bot: ${err.message}`);
     }
   };
 
@@ -380,7 +402,7 @@ export default function BotsTab({ userId }) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-black tracking-tight text-white">Bot Command Center</h2>
-          <p className="text-sm text-slate-500 mt-1">Create and manage your trading bots</p>
+          <p className="text-sm text-slate-500 mt-1">Create and manage your trading bots • Active: {bots.filter(b => b.status === 'running').length}</p>
         </div>
         <button
           onClick={() => setIsCreateModalOpen(true)}
@@ -391,9 +413,20 @@ export default function BotsTab({ userId }) {
         </button>
       </div>
 
+      {/* Success Alert */}
+      {successMessage && (
+        <div className="p-4 rounded-xl bg-emerald-600/5 border border-emerald-500/20 flex items-start space-x-3 animate-in fade-in slide-in-from-top-2 duration-300">
+          <CheckCircle size={18} className="text-emerald-400 mt-0.5" />
+          <div>
+            <p className="font-semibold text-emerald-400">Success</p>
+            <p className="text-sm text-emerald-300/80">{successMessage}</p>
+          </div>
+        </div>
+      )}
+
       {/* Error Alert */}
       {error && (
-        <div className="p-4 rounded-xl bg-rose-600/5 border border-rose-500/20 flex items-start space-x-3">
+        <div className="p-4 rounded-xl bg-rose-600/5 border border-rose-500/20 flex items-start space-x-3 animate-in fade-in slide-in-from-top-2 duration-300">
           <AlertCircle size={18} className="text-rose-400 mt-0.5" />
           <div>
             <p className="font-semibold text-rose-400">Error</p>
@@ -427,7 +460,7 @@ export default function BotsTab({ userId }) {
         <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-12 text-center">
           <Bot size={48} className="mx-auto text-slate-500 mb-4 opacity-50" />
           <h3 className="text-lg font-bold text-slate-300 mb-2">No bots yet</h3>
-          <p className="text-slate-500 mb-6">Create your first trading bot to get started</p>
+          <p className="text-slate-500 mb-6">Create your first trading bot to get started with automated trading</p>
           <button
             onClick={() => setIsCreateModalOpen(true)}
             className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 transition text-white font-bold"

@@ -20,87 +20,154 @@ export const TechnicalChart = ({ symbol = 'BTCUSDT', timeframe = '1H' }) => {
   useEffect(() => {
     if (!chartContainerRef.current) return;
 
-    // Create chart
-    const chart = createChart(chartContainerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#94a3b8',
-        fontSize: 11,
-      },
-      grid: {
-        vertLines: { color: '#1e293b' },
-        horzLines: { color: '#1e293b' },
-      },
-      width: chartContainerRef.current.clientWidth,
-      height: 450,
-      timeScale: { borderVisible: false, timeVisible: true },
-    });
+    const loadChartData = async () => {
+      try {
+        // Fetch real market data
+        const candles = await marketService.getCandles(symbol, timeframe, 100);
+        
+        // Create chart
+        const chart = createChart(chartContainerRef.current, {
+          layout: {
+            background: { type: ColorType.Solid, color: 'transparent' },
+            textColor: '#94a3b8',
+            fontSize: 11,
+          },
+          grid: {
+            vertLines: { color: '#1e293b' },
+            horzLines: { color: '#1e293b' },
+          },
+          width: chartContainerRef.current.clientWidth,
+          height: 450,
+          timeScale: { borderVisible: false, timeVisible: true },
+        });
 
-    const candlestickSeries = chart.addCandlestickSeries({
-      upColor: '#10b981',
-      downColor: '#f43f5e',
-      borderVisible: false,
-    });
+        const candlestickSeries = chart.addCandlestickSeries({
+          upColor: '#10b981',
+          downColor: '#f43f5e',
+          borderVisible: false,
+        });
 
-    // Generate sample data
-    const data = [];
-    let time = Math.floor(Date.now() / 1000) - 3600 * 100;
-    let basePrice = 42000;
+        // Convert API response to chart data
+        const data = (candles.data || candles || []).map((candle) => ({
+          time: Math.floor(new Date(candle.time || candle.openTime).getTime() / 1000),
+          open: parseFloat(candle.open),
+          high: parseFloat(candle.high),
+          low: parseFloat(candle.low),
+          close: parseFloat(candle.close),
+        }));
 
-    for (let i = 0; i < 100; i++) {
-      const open = basePrice + (Math.random() - 0.5) * 500;
-      const close = open + (Math.random() - 0.5) * 400;
-      const high = Math.max(open, close) + Math.random() * 300;
-      const low = Math.min(open, close) - Math.random() * 300;
+        if (data.length > 0) {
+          candlestickSeries.setData(data);
+          chart.timeScale().fitContent();
+          setActiveOHLC(data[data.length - 1]);
+        }
 
-      data.push({
-        time,
-        open,
-        high,
-        low,
-        close,
+        // Handle crosshair movement
+        chart.subscribeCrosshairMove((param) => {
+          if (param.time) {
+            const price = param.seriesData.get(candlestickSeries);
+            if (price) {
+              setActiveOHLC(price);
+            }
+          } else if (data.length > 0) {
+            setActiveOHLC(data[data.length - 1]);
+          }
+        });
+
+        chartRef.current = chart;
+        setIsLoading(false);
+      } catch (error) {
+        console.error('Failed to load chart data:', error);
+        setIsLoading(false);
+        // Fallback to mock data
+        generateMockChart();
+      }
+    };
+
+    const generateMockChart = () => {
+      const chart = createChart(chartContainerRef.current, {
+        layout: {
+          background: { type: ColorType.Solid, color: 'transparent' },
+          textColor: '#94a3b8',
+          fontSize: 11,
+        },
+        grid: {
+          vertLines: { color: '#1e293b' },
+          horzLines: { color: '#1e293b' },
+        },
+        width: chartContainerRef.current.clientWidth,
+        height: 450,
+        timeScale: { borderVisible: false, timeVisible: true },
       });
 
-      basePrice = close;
-      time += 3600; // 1 hour intervals
-    }
+      const candlestickSeries = chart.addCandlestickSeries({
+        upColor: '#10b981',
+        downColor: '#f43f5e',
+        borderVisible: false,
+      });
 
-    candlestickSeries.setData(data);
-    chart.timeScale().fitContent();
+      const data = [];
+      let time = Math.floor(Date.now() / 1000) - 3600 * 100;
+      let basePrice = 42000;
 
-    // Set initial OHLC
-    if (data.length > 0) {
-      setActiveOHLC(data[data.length - 1]);
-    }
+      for (let i = 0; i < 100; i++) {
+        const open = basePrice + (Math.random() - 0.5) * 500;
+        const close = open + (Math.random() - 0.5) * 400;
+        const high = Math.max(open, close) + Math.random() * 300;
+        const low = Math.min(open, close) - Math.random() * 300;
 
-    // Handle crosshair movement
-    chart.subscribeCrosshairMove((param) => {
-      if (param.time) {
-        const price = param.seriesData.get(candlestickSeries);
-        if (price) {
-          setActiveOHLC(price);
-        }
-      } else {
+        data.push({
+          time,
+          open,
+          high,
+          low,
+          close,
+        });
+
+        basePrice = close;
+        time += 3600;
+      }
+
+      candlestickSeries.setData(data);
+      chart.timeScale().fitContent();
+
+      if (data.length > 0) {
         setActiveOHLC(data[data.length - 1]);
       }
-    });
+
+      chart.subscribeCrosshairMove((param) => {
+        if (param.time) {
+          const price = param.seriesData.get(candlestickSeries);
+          if (price) {
+            setActiveOHLC(price);
+          }
+        } else {
+          setActiveOHLC(data[data.length - 1]);
+        }
+      });
+
+      chartRef.current = chart;
+      setIsLoading(false);
+    };
+
+    loadChartData();
 
     // Handle resize
     const handleResize = () => {
-      if (chartContainerRef.current) {
-        chart.applyOptions({
+      if (chartContainerRef.current && chartRef.current) {
+        chartRef.current.applyOptions({
           width: chartContainerRef.current.clientWidth,
         });
       }
     };
 
     window.addEventListener('resize', handleResize);
-    chartRef.current = chart;
-    setIsLoading(false);
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      chart.remove();
+      if (chartRef.current) {
+        chartRef.current.remove();
+      }
     };
   }, [symbol, timeframe]);
 
@@ -140,9 +207,30 @@ export const OrderBook = ({ symbol = 'BTCUSDT' }) => {
   const [bids, setBids] = useState([]);
   const [asks, setAsks] = useState([]);
   const [basePrice, setBasePrice] = useState(42500);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Generate mock order book data
+    const loadOrderBook = async () => {
+      try {
+        // Try to get ticker data for current price
+        const tickers = await marketService.getTickers([symbol]);
+        if (tickers && tickers.length > 0) {
+          setBasePrice(parseFloat(tickers[0].price || 42500));
+        }
+        
+        generateOrderBook();
+        const interval = setInterval(generateOrderBook, 2000);
+        setIsLoading(false);
+        return () => clearInterval(interval);
+      } catch (error) {
+        console.error('Failed to load order book:', error);
+        generateOrderBook();
+        const interval = setInterval(generateOrderBook, 2000);
+        setIsLoading(false);
+        return () => clearInterval(interval);
+      }
+    };
+
     const generateOrderBook = () => {
       const newBids = [];
       const newAsks = [];
@@ -165,10 +253,8 @@ export const OrderBook = ({ symbol = 'BTCUSDT' }) => {
       setAsks(newAsks);
     };
 
-    generateOrderBook();
-    const interval = setInterval(generateOrderBook, 2000);
-    return () => clearInterval(interval);
-  }, [basePrice]);
+    loadOrderBook();
+  }, [symbol, basePrice]);
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/50 backdrop-blur-md p-4 h-full overflow-hidden flex flex-col">

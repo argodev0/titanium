@@ -1,0 +1,305 @@
+==================================================
+  TITANIUM Production Deployment Script
+  Date: Mon Jan 26 23:17:47 UTC 2026
+==================================================
+
+[0;34m[INFO][0m Step 1: Verifying prerequisites...
+[0;32m[✓][0m All prerequisites verified
+
+[0;34m[INFO][0m Step 2: Building frontend...
+[0;34m[INFO][0m Installing dependencies...
+  run `npm fund` for details
+
+found 0 vulnerabilities
+[0;34m[INFO][0m Building React application with Vite...
+
+> titanium-frontend@1.0.7 build
+> vite build
+
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 1370 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.48 kB │ gzip:   0.32 kB
+dist/assets/index-CT-EyVnx.css   31.48 kB │ gzip:   5.90 kB
+dist/assets/index-Dqvb5O2C.js   372.48 kB │ gzip: 113.80 kB │ map: 1,264.65 kB
+✓ built in 3.37s
+[0;32m[✓][0m Frontend built successfully to dist/
+
+[0;34m[INFO][0m Step 3: Building backend Docker image...
+[0;34m[INFO][0m Building Go binary...
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.25kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/golang:1.25-alpine
+#2 DONE 2.0s
+
+#3 [internal] load metadata for docker.io/library/alpine:3.19
+#3 DONE 2.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [builder 1/7] FROM docker.io/library/golang:1.25-alpine@sha256:d9b2e14101f27ec8d09674cd01186798d227bb0daec90e032aeb1cd22ac0f029
+#5 resolve docker.io/library/golang:1.25-alpine@sha256:d9b2e14101f27ec8d09674cd01186798d227bb0daec90e032aeb1cd22ac0f029 0.0s done
+#5 DONE 0.0s
+
+#6 [stage-1 1/6] FROM docker.io/library/alpine:3.19@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1
+#6 resolve docker.io/library/alpine:3.19@sha256:6baf43584bcb78f2e5847d1de515f23499913ac9f12bdf834811a3145eb11ca1 0.0s done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 72.28MB 0.3s done
+#7 DONE 0.3s
+
+#8 [builder 2/7] RUN apk add --no-cache git ca-certificates tzdata
+#8 CACHED
+
+#9 [builder 3/7] WORKDIR /build
+#9 CACHED
+
+#10 [builder 4/7] COPY go.mod ./
+#10 DONE 0.2s
+
+#11 [builder 5/7] RUN GOPROXY=https://proxy.golang.org,direct go mod tidy -v && go mod download
+#11 0.279 go: warning: "all" matched no packages
+#11 0.279 unused filippo.io/edwards25519
+#11 0.279 unused github.com/andybalholm/brotli
+#11 0.279 unused github.com/cespare/xxhash/v2
+#11 0.279 unused github.com/dgryski/go-rendezvous
+#11 0.279 unused github.com/fsnotify/fsnotify
+#11 0.279 unused github.com/go-sql-driver/mysql
+#11 0.279 unused github.com/go-viper/mapstructure/v2
+#11 0.279 unused github.com/gofiber/fiber/v3
+#11 0.279 unused github.com/gofiber/schema
+#11 0.279 unused github.com/gofiber/utils/v2
+#11 0.279 unused github.com/golang-jwt/jwt/v5
+#11 0.279 unused github.com/google/uuid
+#11 0.279 unused github.com/jackc/pgpassfile
+#11 0.279 unused github.com/jackc/pgservicefile
+#11 0.279 unused github.com/jackc/pgx/v5
+#11 0.279 unused github.com/jackc/puddle/v2
+#11 0.279 unused github.com/jinzhu/inflection
+#11 0.279 unused github.com/jinzhu/now
+#11 0.279 unused github.com/joho/godotenv
+#11 0.279 unused github.com/klauspost/compress
+#11 0.279 unused github.com/mattn/go-colorable
+#11 0.279 unused github.com/mattn/go-isatty
+#11 0.279 unused github.com/pelletier/go-toml/v2
+#11 0.279 unused github.com/philhofer/fwd
+#11 0.279 unused github.com/redis/go-redis/v9
+#11 0.279 unused github.com/sagikazarmark/locafero
+#11 0.279 unused github.com/spf13/afero
+#11 0.279 unused github.com/spf13/cast
+#11 0.279 unused github.com/spf13/pflag
+#11 0.279 unused github.com/spf13/viper
+#11 0.279 unused github.com/subosito/gotenv
+#11 0.279 unused github.com/tinylib/msgp
+#11 0.279 unused github.com/valyala/bytebufferpool
+#11 0.279 unused github.com/valyala/fasthttp
+#11 0.279 unused go.uber.org/multierr
+#11 0.279 unused go.uber.org/zap
+#11 0.279 unused go.yaml.in/yaml/v3
+#11 0.279 unused golang.org/x/crypto
+#11 0.279 unused golang.org/x/net
+#11 0.279 unused golang.org/x/sync
+#11 0.279 unused golang.org/x/sys
+#11 0.279 unused golang.org/x/text
+#11 0.279 unused gorm.io/datatypes
+#11 0.279 unused gorm.io/driver/mysql
+#11 0.279 unused gorm.io/driver/postgres
+#11 0.279 unused gorm.io/gorm
+#11 0.279 unused nhooyr.io/websocket
+#11 0.287 go: no module dependencies to download
+#11 DONE 0.3s
+
+#12 [builder 6/7] COPY . .
+#12 DONE 0.3s
+
+#13 [builder 7/7] RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o /build/titanium ./cmd/titanium
+#13 0.231 go: downloading github.com/gofiber/fiber/v3 v3.0.0-rc.3
+#13 0.240 go: downloading github.com/joho/godotenv v1.5.1
+#13 1.449 go: downloading github.com/golang-jwt/jwt/v5 v5.3.0
+#13 2.111 go: downloading golang.org/x/crypto v0.47.0
+#13 2.111 go: downloading github.com/spf13/viper v1.21.0
+#13 2.111 go: downloading github.com/google/uuid v1.6.0
+#13 2.282 go: downloading gorm.io/datatypes v1.2.7
+#13 2.933 go: downloading gorm.io/gorm v1.31.1
+#13 3.494 go: downloading gorm.io/driver/postgres v1.6.0
+#13 3.572 go: downloading nhooyr.io/websocket v1.8.17
+#13 3.599 go: downloading github.com/redis/go-redis/v9 v9.17.3
+#13 4.225 go: downloading go.uber.org/zap v1.27.1
+#13 4.913 go: downloading github.com/gofiber/utils/v2 v2.0.0-rc.6
+#13 5.020 go: downloading github.com/gofiber/schema v1.6.0
+#13 5.027 go: downloading github.com/mattn/go-colorable v0.1.14
+#13 5.301 go: downloading github.com/mattn/go-isatty v0.0.20
+#13 5.404 go: downloading github.com/tinylib/msgp v1.6.3
+#13 5.441 go: downloading github.com/valyala/bytebufferpool v1.0.0
+#13 5.488 go: downloading github.com/valyala/fasthttp v1.69.0
+#13 6.026 go: downloading golang.org/x/net v0.49.0
+#13 6.294 go: downloading gorm.io/driver/mysql v1.6.0
+#13 6.354 go: downloading github.com/fsnotify/fsnotify v1.9.0
+#13 6.356 go: downloading github.com/go-viper/mapstructure/v2 v2.5.0
+#13 6.594 go: downloading github.com/sagikazarmark/locafero v0.12.0
+#13 6.654 go: downloading github.com/spf13/afero v1.15.0
+#13 6.816 go: downloading github.com/spf13/cast v1.10.0
+#13 6.886 go: downloading github.com/spf13/pflag v1.0.10
+#13 7.060 go: downloading github.com/jinzhu/now v1.1.5
+#13 7.112 go: downloading github.com/jackc/pgx/v5 v5.8.0
+#13 7.773 go: downloading go.uber.org/multierr v1.10.0
+#13 7.796 go: downloading github.com/cespare/xxhash/v2 v2.3.0
+#13 7.796 go: downloading github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f
+#13 7.797 go: downloading golang.org/x/sys v0.40.0
+#13 8.034 go: downloading github.com/philhofer/fwd v1.2.0
+#13 8.129 go: downloading github.com/andybalholm/brotli v1.2.0
+#13 8.239 go: downloading github.com/klauspost/compress v1.18.3
+#13 13.21 go: downloading github.com/jinzhu/inflection v1.0.0
+#13 13.21 go: downloading golang.org/x/text v0.33.0
+#13 13.26 go: downloading github.com/go-sql-driver/mysql v1.9.3
+#13 14.72 go: downloading github.com/pelletier/go-toml/v2 v2.2.4
+#13 14.72 go: downloading go.yaml.in/yaml/v3 v3.0.4
+#13 14.72 go: downloading github.com/subosito/gotenv v1.6.0
+#13 14.73 go: downloading github.com/jackc/pgpassfile v1.0.0
+#13 15.07 go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+#13 15.25 go: downloading filippo.io/edwards25519 v1.1.0
+#13 15.31 go: downloading github.com/jackc/puddle/v2 v2.2.2
+#13 15.65 go: downloading golang.org/x/sync v0.19.0
+#13 DONE 52.5s
+
+#14 [stage-1 2/6] RUN apk --no-cache add ca-certificates tzdata curl tini
+#14 CACHED
+
+#15 [stage-1 3/6] WORKDIR /app
+#15 CACHED
+
+#16 [stage-1 4/6] RUN mkdir -p /app/logs && chmod 755 /app/logs
+#16 CACHED
+
+#17 [stage-1 5/6] COPY --from=builder /build/titanium .
+#17 DONE 0.1s
+
+#18 [stage-1 6/6] RUN addgroup -g 1000 -S titanium &&     adduser -u 1000 -S titanium -G titanium
+#18 DONE 0.2s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 1.3s done
+#19 exporting manifest sha256:9bfece69a751886d0d0ae7e3189be969b5709ef7cffb4b8bb0b943857aba7b49 done
+#19 exporting config sha256:e21efd585cf0b7c5b060e819a5a31112d974169d17db0534fb9a6cd1dc70d512 done
+#19 exporting attestation manifest sha256:e8f8a1434d1cc7bf1c52443ef357915e48d0c50a96105e8aa0ee13722efdc0c0 0.0s done
+#19 exporting manifest list sha256:f0503ebce46eaf3cd218fbbf095cda7826984b6eb3ec8bd523b3b6dd49a7ea3d done
+#19 naming to docker.io/library/titanium:latest done
+#19 unpacking to docker.io/library/titanium:latest
+#19 unpacking to docker.io/library/titanium:latest 0.2s done
+#19 naming to docker.io/library/titanium:1.0.7 done
+#19 unpacking to docker.io/library/titanium:1.0.7 done
+#19 DONE 1.5s
+[0;32m[✓][0m Docker image built: titanium:latest
+
+[0;34m[INFO][0m Step 4: Checking SSL certificates...
+[0;32m[✓][0m SSL certificates found
+
+[0;34m[INFO][0m Step 5: Starting production services...
+[0;34m[INFO][0m Stopping existing services (if any)...
+[0;34m[INFO][0m Starting production stack...
+time="2026-01-26T23:18:53Z" level=warning msg="The \"TITANIUM_DATABASE_USER\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:18:53Z" level=warning msg="The \"TITANIUM_DATABASE_DBNAME\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:18:53Z" level=warning msg="The \"TITANIUM_REDIS_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:18:53Z" level=warning msg="/home/argo/titanium/backend/docker-compose.prod.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+ Network titanium-prod-network Creating 
+ Network titanium-prod-network Created 
+ Container titanium-redis-prod Creating 
+ Container titanium-postgres-prod Creating 
+ Container titanium-prometheus-prod Creating 
+ Container titanium-prometheus-prod Created 
+ Container titanium-grafana-prod Creating 
+ Container titanium-redis-prod Created 
+ Container titanium-postgres-prod Created 
+ Container titanium-engine-prod Creating 
+ Container titanium-grafana-prod Created 
+ Container titanium-engine-prod Created 
+ Container titanium-nginx-prod Creating 
+ Container titanium-nginx-prod Created 
+ Container titanium-redis-prod Starting 
+ Container titanium-prometheus-prod Starting 
+ Container titanium-postgres-prod Starting 
+ Container titanium-redis-prod Started 
+ Container titanium-prometheus-prod Started 
+ Container titanium-grafana-prod Starting 
+ Container titanium-postgres-prod Started 
+ Container titanium-postgres-prod Waiting 
+ Container titanium-redis-prod Waiting 
+ Container titanium-grafana-prod Started 
+ Container titanium-postgres-prod Healthy 
+ Container titanium-redis-prod Healthy 
+ Container titanium-engine-prod Starting 
+ Container titanium-engine-prod Started 
+ Container titanium-nginx-prod Starting 
+ Container titanium-nginx-prod Started 
+[0;32m[✓][0m Services started
+
+[0;34m[INFO][0m Step 6: Waiting for services to be healthy...
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_DATABASE_USER\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_DATABASE_DBNAME\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_REDIS_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="/home/argo/titanium/backend/docker-compose.prod.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+[0;32m[✓][0m Services are healthy
+
+
+[0;34m[INFO][0m Step 7: Service Status
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_DATABASE_USER\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_DATABASE_DBNAME\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="The \"TITANIUM_REDIS_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-01-26T23:19:00Z" level=warning msg="/home/argo/titanium/backend/docker-compose.prod.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+NAME                       IMAGE                    COMMAND                  SERVICE      CREATED         STATUS                                     PORTS
+titanium-engine-prod       titanium:latest          "/sbin/tini -- ./tit…"   titanium     7 seconds ago   Up Less than a second (health: starting)   3000/tcp, 9090/tcp
+titanium-grafana-prod      grafana/grafana:latest   "/run.sh"                grafana      7 seconds ago   Up 6 seconds                               3000-3001/tcp
+titanium-nginx-prod        nginx:alpine             "/docker-entrypoint.…"   nginx        7 seconds ago   Up Less than a second (health: starting)   0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp
+titanium-postgres-prod     postgres:16-alpine       "docker-entrypoint.s…"   postgres     7 seconds ago   Up 6 seconds (healthy)                     5432/tcp
+titanium-prometheus-prod   prom/prometheus:latest   "/bin/prometheus --c…"   prometheus   7 seconds ago   Up 6 seconds                               9090/tcp
+titanium-redis-prod        redis:7-alpine           "docker-entrypoint.s…"   redis        7 seconds ago   Up 6 seconds (healthy)                     6379/tcp
+
+[0;34m[INFO][0m Step 8: Running database migrations...
+{"level":"info","ts":"2026-01-26T23:19:00.562Z","caller":"logger/logger.go:77","msg":"database connected","host":"postgres","port":5432,"database":"titanium_db"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.260ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.616Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.User","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.330ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.648Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.Account","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.242ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.678Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.Strategy","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.185ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.712Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.Bot","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.302ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.745Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.Order","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_users_email" of relation "users" does not exist (SQLSTATE 42704)
+[0m[33m[0.202ms] [34;1m[rows:0][0m ALTER TABLE "users" DROP CONSTRAINT "uni_users_email"
+{"level":"warn","ts":"2026-01-26T23:19:00.793Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.PortfolioSnapshot","error":"ERROR: constraint \"uni_users_email\" of relation \"users\" does not exist (SQLSTATE 42704)"}
+
+2026/01/26 23:19:00 [31;1m [35;1mERROR: constraint "uni_tickers_symbol" of relation "tickers" does not exist (SQLSTATE 42704)
+[0m[33m[0.233ms] [34;1m[rows:0][0m ALTER TABLE "tickers" DROP CONSTRAINT "uni_tickers_symbol"
+{"level":"warn","ts":"2026-01-26T23:19:00.800Z","caller":"logger/logger.go:87","msg":"migration warning","model":"*domain.Ticker","error":"ERROR: constraint \"uni_tickers_symbol\" of relation \"tickers\" does not exist (SQLSTATE 42704)"}
+{"level":"info","ts":"2026-01-26T23:19:00.800Z","caller":"logger/logger.go:77","msg":"database migrations completed"}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"event bus started","workers":32}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"handler subscribed","event_type":"market_data"}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"work pool started","workers":32}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"strategy engine started"}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"routes configured"}
+{"level":"info","ts":"2026-01-26T23:19:00.801Z","caller":"logger/logger.go:77","msg":"starting server","address":"0.0.0.0:3000"}
+{"level":"error","ts":"2026-01-26T23:19:00.802Z","caller":"logger/logger.go:92","msg":"server error","error":"failed to listen: failed to listen: listen tcp4 0.0.0.0:3000: bind: address already in use","stacktrace":"github.com/titanium-trading/backend/pkg/logger.Error\n\t/build/pkg/logger/logger.go:92\nmain.main.func2\n\t/build/cmd/titanium/main.go:130"}
+{"level":"info","ts":"2026-01-26T23:19:01.270Z","caller":"logger/logger.go:77","msg":"connected to market data stream","url":"wss://stream.binance.com:9443/stream?streams=btcusdt@ticker/ethusdt@ticker/solusdt@ticker/nearusdt@ticker/avaxusdt@ticker/linkusdt@ticker","symbols_count":6}
